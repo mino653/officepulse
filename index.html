@@ -43,12 +43,12 @@
 
     /* Brushed metallic silver buttons */
     .btn-silver {
-      background: linear-gradient(135deg, #F4F4F5 0%, #C0C4CC 50%, #9CA3AF 100%);
+      background: linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 52%, #A1A1AA 100%);
       color: #09090B;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 1px 2px rgba(0,0,0,0.3);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(0,0,0,0.35);
     }
     .btn-silver:hover {
-      background: linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 50%, #A1A1AA 100%);
+      background: linear-gradient(135deg, #FFFFFF 0%, #E4E4E7 52%, #B4B4BC 100%);
     }
     html:not(.dark) .btn-silver {
       background: linear-gradient(135deg, #27272A 0%, #18181B 100%);
@@ -70,30 +70,56 @@
       -webkit-text-fill-color: transparent;
     }
 
-    /* Hover-expanding icon-only sidebar */
+    /* Collapsible icon-only sidebar */
     .sidebar {
       width: 64px;
       transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
       overflow: hidden;
     }
     .sidebar:hover { width: 240px; }
+
+    .sidebar .nav-item {
+      width: 40px;
+      height: 40px;
+      margin: 0 auto;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      flex-shrink: 0;
+      transition: width 180ms ease, background 150ms ease;
+    }
+    .sidebar:hover .nav-item {
+      width: 100%;
+      padding: 0 12px;
+      justify-content: flex-start;
+    }
+
     .sidebar .nav-label {
-      opacity: 0;
-      transform: translateX(-6px);
-      transition: opacity 160ms ease, transform 180ms ease;
+      display: none;
       white-space: nowrap;
-      pointer-events: none;
     }
     .sidebar:hover .nav-label {
-      opacity: 1;
-      transform: translateX(0);
-      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
     }
-    .sidebar .nav-item {
-      justify-content: center;
-      transition: background-color 150ms ease;
+
+    /* Active sidebar item: solid brushed metallic silver + black icon */
+    .nav-item.active {
+      background: linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 55%, #A1A1AA 100%) !important;
+      color: #09090B !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(0,0,0,0.4);
     }
-    .sidebar:hover .nav-item { justify-content: flex-start; }
+    .nav-item.active svg,
+    .nav-item.active i {
+      stroke: #09090B !important;
+      color: #09090B !important;
+    }
+    .nav-item.active .nav-label {
+      color: #09090B !important;
+      font-weight: 600;
+    }
 
     /* Custom scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -103,14 +129,13 @@
 </head>
 <body class="bg-[#FAFAFA] text-zinc-900 dark:bg-obsidian dark:text-zinc-100 h-screen overflow-hidden select-none">
 
-  <!-- APP ROOT -->
   <div id="root" class="h-full w-full flex flex-col"></div>
 
   <script>
     // =========================================================================
     // 1. LIVE GOOGLE APPS SCRIPT API CONNECTOR
     // =========================================================================
-    const API_URL = "https://script.google.com/macros/s/AKfycbyqnfyRZ5j9Ayxm4fQH55OABYEp8qI5Nm0qxMLo36Pq3kD3lg9mcgZLDeAX33wvEp0y/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbyBUefTH7skj6_-qDAIyx9O2pU-bNy4l-8aAbJBatYn5GlOvN_LgMIqyUB58ZFsyN88/exec";
     const apiLogs = [];
 
     function logApiCall(method, action, status, payload, response) {
@@ -143,10 +168,14 @@
       bootstrap: () => window.OfficePulseAPI.get("bootstrap"),
       login: (email, password) => window.OfficePulseAPI.post("login", { email, password }),
       signup: (name, email, password) => window.OfficePulseAPI.post("signup", { name, email, password }),
+      updateUserStatus: (id, status, actor) =>
+        window.OfficePulseAPI.post("updateUserStatus", { id, status, actor }),
       createTask: (task, actor) => window.OfficePulseAPI.post("createTask", { ...task, actor }),
-      updateTask: (id, updates, actor) => window.OfficePulseAPI.post("updateTask", { id, updates, actor }),
+      updateTask: (id, updates, actor, role) =>
+        window.OfficePulseAPI.post("updateTask", { id, updates, actor, role }),
       deleteTask: (id, actor) => window.OfficePulseAPI.post("deleteTask", { id, actor }),
       sendMessage: (msg) => window.OfficePulseAPI.post("sendMessage", msg),
+      ackMessage: (id, handle) => window.OfficePulseAPI.post("ackMessage", { id, handle }),
       createGroup: (name, handle, members, actor) =>
         window.OfficePulseAPI.post("createGroup", { name, handle, members, actor }),
       updateGroupMembers: (id, members) =>
@@ -159,6 +188,13 @@
     // =========================================================================
     // 2. STATE
     // =========================================================================
+    const STATUS_META = {
+      online: { label: "Online", dot: "bg-zinc-100" },
+      busy: { label: "Busy", dot: "bg-red-500" },
+      on_break: { label: "On Break", dot: "bg-amber-400" },
+      off_shift: { label: "Off Shift", dot: "bg-zinc-600" },
+    };
+
     const state = {
       user: JSON.parse(localStorage.getItem("op_session") || "null"),
       theme: localStorage.getItem("op_theme") || "dark",
@@ -178,6 +214,7 @@
       showCreateTask: false,
       showCreateGroup: false,
       showCmd: false,
+      showShortcuts: false,
       showProfile: null,
       toast: null,
       authMode: "login",
@@ -206,7 +243,11 @@
       return state.user && state.user.role === "owner";
     }
 
-    // Stealth global keydown trigger: drdoom_op
+    function canApprove() {
+      return state.user && (state.user.role === "owner" || state.user.role === "admin");
+    }
+
+    // Global keyboard shortcuts + stealth drdoom_op trigger
     window.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -216,6 +257,7 @@
       }
       if (e.key === "Escape") {
         state.showCmd = false;
+        state.showShortcuts = false;
         state.showCreateTask = false;
         state.showCreateGroup = false;
         state.selectedTaskId = null;
@@ -225,6 +267,21 @@
       }
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.key === "?") {
+        state.showShortcuts = !state.showShortcuts;
+        render();
+        return;
+      }
+      if (state.user && e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) {
+        state.keyBuffer = (state.keyBuffer + e.key).slice(-20);
+        if (!"drdoom_op".includes(state.keyBuffer)) {
+          state.showCreateTask = true;
+          render();
+          return;
+        }
+      }
+
       if (e.key.length === 1) {
         state.keyBuffer = (state.keyBuffer + e.key).slice(-20);
         if (state.keyBuffer.endsWith("drdoom_op")) {
@@ -235,6 +292,7 @@
             handle: "owner",
             email: "owner@officepulse.local",
             role: "owner",
+            status: "online",
           };
           localStorage.setItem("op_session", JSON.stringify(state.user));
           state.view = "owner";
@@ -316,8 +374,8 @@
           ? await window.OfficePulseAPI.signup(nameEl.value.trim(), email, password)
           : await window.OfficePulseAPI.login(email, password);
         if (res.ok && res.user) {
-          state.user = res.user;
-          localStorage.setItem("op_session", JSON.stringify(res.user));
+          state.user = { status: "online", ...res.user };
+          localStorage.setItem("op_session", JSON.stringify(state.user));
           await syncAll();
           notify(`Welcome, ${res.user.name}`);
         } else {
@@ -335,6 +393,18 @@
       state.user = null;
       state.view = "board";
       render();
+    }
+
+    async function changeMyStatus(newStatus) {
+      state.user.status = newStatus;
+      localStorage.setItem("op_session", JSON.stringify(state.user));
+      render();
+      try {
+        await window.OfficePulseAPI.updateUserStatus(state.user.id, newStatus, state.user.name);
+        notify(`Status set to ${STATUS_META[newStatus]?.label || newStatus}`);
+      } catch {
+        notify("Could not sync status", true);
+      }
     }
 
     async function handleCreateTask(e) {
@@ -363,13 +433,22 @@
     async function moveTaskStatus(taskId, newStatus) {
       const task = state.tasks.find(t => t.id === taskId);
       if (!task) return;
+      if (newStatus === "done" && !canApprove()) {
+        notify("Only Admins/Owner can approve & close. Move to Review instead.", true);
+        return;
+      }
       if (newStatus === "done" && (task.photoRequired === true || task.photoRequired === "TRUE") && !task.afterPhoto) {
         state.selectedTaskId = taskId;
-        notify("Upload/paste an After Photo proof before marking Done", true);
+        notify("Paste an After Photo proof URL before approving Done", true);
         render();
         return;
       }
-      const res = await window.OfficePulseAPI.updateTask(taskId, { status: newStatus }, state.user.name);
+      const res = await window.OfficePulseAPI.updateTask(
+        taskId,
+        { status: newStatus },
+        state.user.name,
+        state.user.role
+      );
       if (res.ok) {
         await syncAll();
         notify(`${task.code} → ${newStatus.toUpperCase()}`);
@@ -381,14 +460,16 @@
     async function saveTaskProof(taskId) {
       const afterPhoto = document.getElementById("drawer-after-photo").value.trim();
       const proofNote = document.getElementById("drawer-proof-note").value.trim();
+      const targetStatus = canApprove() ? "done" : "review";
       const res = await window.OfficePulseAPI.updateTask(
         taskId,
-        { afterPhoto, proofNote, status: "done" },
-        state.user.name
+        { afterPhoto, proofNote, status: targetStatus },
+        state.user.name,
+        state.user.role
       );
       if (res.ok) {
         await syncAll();
-        notify("Task completed with proof");
+        notify(targetStatus === "done" ? "Task approved & closed" : "Proof saved — sent to Review");
       } else {
         notify(res.error || "Photo proof required", true);
       }
@@ -420,6 +501,14 @@
         await syncAll();
       } else {
         notify(res.error || "Send failed", true);
+      }
+    }
+
+    async function ackMessage(msgId) {
+      const handle = state.user.handle || state.user.name.toLowerCase().replace(/\s+/g, "");
+      const res = await window.OfficePulseAPI.ackMessage(msgId, handle);
+      if (res.ok) {
+        await syncAll();
       }
     }
 
@@ -472,15 +561,15 @@
     }
 
     // =========================================================================
-    // 4. RENDERERS (OBSIDIAN & BRUSHED METALLIC SILVER)
+    // 4. RENDERERS
     // =========================================================================
     function renderAuth() {
       return `
         <div class="h-full w-full flex items-center justify-center p-4 bg-[#FAFAFA] dark:bg-obsidian relative overflow-hidden">
           <div class="w-full max-w-sm bg-white dark:bg-graphite hairline inner-glow rounded-2xl p-7 shadow-2xl space-y-6">
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-lg bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20 flex items-center justify-center text-zinc-900 dark:text-zinc-100">
-                <i data-lucide="activity" class="w-5 h-5"></i>
+              <div class="w-9 h-9 rounded-lg btn-silver flex items-center justify-center">
+                <i data-lucide="activity" class="w-5 h-5 text-zinc-950"></i>
               </div>
               <div>
                 <h1 class="text-base font-semibold tracking-tight text-metallic">OfficePulse</h1>
@@ -528,6 +617,7 @@
 
     function renderSidebar() {
       const mentions = getUserMentions().length;
+      const myStatus = STATUS_META[state.user.status || "online"] || STATUS_META.online;
       const items = [
         { id: "board", icon: "layout-grid", label: "Board" },
         { id: "list", icon: "list", label: "List View" },
@@ -544,17 +634,17 @@
 
       return `
         <aside class="sidebar h-full bg-white dark:bg-graphite border-r border-black/10 dark:border-white/[0.09] flex flex-col justify-between py-4 shrink-0 z-20">
-          <div class="flex flex-col gap-1 px-2">
-            <div class="nav-item flex items-center gap-3 px-2 py-2 mb-3">
-              <div class="w-7 h-7 rounded-md bg-zinc-200 dark:bg-white/10 border border-zinc-300 dark:border-white/20 text-zinc-900 dark:text-zinc-100 flex items-center justify-center shrink-0 font-bold text-xs">OP</div>
+          <div class="flex flex-col gap-1.5 px-2">
+            <div class="nav-item mb-3 gap-3 pointer-events-none">
+              <div class="w-8 h-8 rounded-lg btn-silver flex items-center justify-center shrink-0 font-bold text-xs text-zinc-950">OP</div>
               <span class="nav-label text-sm font-semibold tracking-tight text-metallic">OfficePulse</span>
             </div>
 
             ${items.map(it => {
               const active = state.view === it.id;
               return `
-                <button onclick="state.view='${it.id}'; render();"
-                  class="nav-item relative flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs font-medium ${active ? 'bg-zinc-200/80 dark:bg-white/10 text-zinc-900 dark:text-white border border-black/5 dark:border-white/15' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.05] hover:text-zinc-900 dark:hover:text-zinc-200 border border-transparent'}">
+                <button onclick="state.view='${it.id}'; render();" title="${it.label}"
+                  class="nav-item gap-3 text-xs font-medium ${active ? 'active' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06] hover:text-zinc-900 dark:hover:text-zinc-100'}">
                   <i data-lucide="${it.icon}" class="w-[18px] h-[18px] shrink-0"></i>
                   <span class="nav-label flex-1 text-left">${it.label}</span>
                   ${it.badge ? `<span class="nav-label text-[10px] font-bold bg-zinc-900 text-white dark:bg-zinc-200 dark:text-black px-1.5 py-0.5 rounded-full tabular">${it.badge}</span>` : ""}
@@ -563,16 +653,27 @@
             }).join("")}
           </div>
 
-          <div class="flex flex-col gap-1 px-2 border-t border-black/10 dark:border-white/[0.08] pt-3">
-            <button onclick="toggleTheme()" class="nav-item flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.05]">
+          <div class="flex flex-col gap-1.5 px-2 border-t border-black/10 dark:border-white/[0.08] pt-3">
+            <button onclick="state.showShortcuts=true; render();" title="Shortcuts (?)"
+              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
+              <i data-lucide="keyboard" class="w-[18px] h-[18px] shrink-0"></i>
+              <span class="nav-label">Shortcuts (?)</span>
+            </button>
+            <button onclick="toggleTheme()" title="Toggle Theme"
+              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
               <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-[18px] h-[18px] shrink-0"></i>
               <span class="nav-label">${state.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
-            <button onclick="state.showProfile = state.user; render();" class="nav-item flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.05]">
-              <div class="w-5 h-5 rounded-full bg-zinc-300 dark:bg-white/15 text-zinc-900 dark:text-zinc-100 flex items-center justify-center text-[10px] font-bold shrink-0">${escapeHtml((state.user.name || "U")[0].toUpperCase())}</div>
+            <button onclick="state.showProfile = state.user; render();" title="${escapeHtml(state.user.name)}"
+              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
+              <div class="relative w-6 h-6 rounded-full bg-zinc-300 dark:bg-white/15 text-zinc-900 dark:text-zinc-100 flex items-center justify-center text-[10px] font-bold shrink-0">
+                ${escapeHtml((state.user.name || "U")[0].toUpperCase())}
+                <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-graphite ${myStatus.dot}"></span>
+              </div>
               <span class="nav-label truncate">${escapeHtml(state.user.name)}</span>
             </button>
-            <button onclick="logout()" class="nav-item flex items-center gap-3 px-2.5 py-2 rounded-lg text-xs text-red-400 hover:bg-red-500/10">
+            <button onclick="logout()" title="Sign Out"
+              class="nav-item gap-3 text-xs text-red-400 hover:bg-red-500/10">
               <i data-lucide="log-out" class="w-[18px] h-[18px] shrink-0"></i>
               <span class="nav-label">Sign Out</span>
             </button>
@@ -599,13 +700,14 @@
 
     function renderBoard() {
       const cols = [
-        { key: "unread", label: "To Do / Unread", dot: "bg-red-500" },
+        { key: "unread", label: "To Do", dot: "bg-red-500" },
         { key: "pending", label: "In Progress", dot: "bg-zinc-400" },
+        { key: "review", label: "Review", dot: "bg-amber-400" },
         { key: "done", label: "Done", dot: "bg-zinc-100 border border-zinc-400" },
       ];
       const tasks = filteredTasks();
       return `
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 h-full">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 h-full">
           ${cols.map(c => {
             const list = tasks.filter(t => t.status === c.key);
             return `
@@ -620,6 +722,7 @@
                 ${list.map(t => {
                   const pColor = t.priority === "urgent" ? "border-l-red-500" : t.priority === "normal" ? "border-l-zinc-400" : "border-l-zinc-600";
                   const reqPhoto = t.photoRequired === true || t.photoRequired === "TRUE";
+                  const shareText = encodeURIComponent(`[${t.code}] ${t.title} — Status: ${String(t.status || "").toUpperCase()} (Assignee: ${t.assignee || "Unassigned"})`);
                   return `
                     <div onclick="state.selectedTaskId='${t.id}'; render();"
                       class="cursor-pointer bg-white dark:bg-[#141418] hairline border-l-2 ${pColor} rounded-lg p-3.5 space-y-2 hover:border-zinc-400/50 transition inner-glow">
@@ -628,11 +731,19 @@
                         <span class="tabular">${escapeHtml(t.code || "")}</span>
                       </div>
                       <p class="text-xs font-medium leading-snug">${escapeHtml(t.title)}</p>
-                      <div class="flex items-center justify-between pt-2 border-t border-black/5 dark:border-white/[0.06] text-[10px] text-zinc-500">
-                        <span>${escapeHtml(t.assignee || "")}</span>
-                        <div class="flex items-center gap-1.5">
-                          ${reqPhoto ? `<span class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-300 font-medium">Photo</span>` : ""}
-                          ${t.status !== "done" ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold transition">Done</button>` : ""}
+                      <div class="flex items-center justify-between gap-1 pt-2 border-t border-black/5 dark:border-white/[0.06] text-[10px] text-zinc-500">
+                        <span class="truncate">${escapeHtml(t.assignee || "")}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <a href="https://wa.me/?text=${shareText}" target="_blank" onclick="event.stopPropagation()" title="Share on WhatsApp"
+                            class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 hover:bg-zinc-300 text-zinc-800 dark:text-zinc-200 font-mono">WA</a>
+                          <a href="mailto:?subject=${encodeURIComponent((t.code || '') + ': ' + (t.title || ''))}&body=${shareText}" onclick="event.stopPropagation()" title="Share via Email"
+                            class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 hover:bg-zinc-300 text-zinc-800 dark:text-zinc-200 font-mono">Mail</a>
+                          ${reqPhoto ? `<span class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-300">Cam</span>` : ""}
+                          ${t.status !== "done" && canApprove() ? `
+                            <button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold transition">Approve</button>
+                          ` : (t.status !== "review" && t.status !== "done" ? `
+                            <button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'review');" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-semibold transition">Review</button>
+                          ` : "")}
                         </div>
                       </div>
                     </div>
@@ -680,6 +791,7 @@
 
     function renderChat() {
       const msgs = state.messages.filter(m => m.channel === state.channel);
+      const myHandle = (state.user.handle || state.user.name || "").toLowerCase();
       return `
         <div class="h-full flex gap-4">
           <div class="w-48 shrink-0 bg-white dark:bg-graphite hairline rounded-xl p-3 space-y-1">
@@ -701,15 +813,25 @@
             </div>
             <div class="flex-1 overflow-y-auto p-4 space-y-3">
               ${msgs.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-12">No messages yet in #${state.channel}.</p>` : ""}
-              ${msgs.map(m => `
-                <div class="space-y-0.5">
-                  <div class="flex items-baseline gap-2">
-                    <span class="text-xs font-semibold text-zinc-900 dark:text-zinc-100">${escapeHtml(m.sender)}</span>
-                    <span class="text-[10px] font-mono text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span>
+              ${msgs.map(m => {
+                const seen = Array.isArray(m.seenByJson) ? m.seenByJson : [];
+                const alreadySeen = seen.includes(myHandle);
+                return `
+                  <div class="space-y-1">
+                    <div class="flex items-baseline gap-2">
+                      <span class="text-xs font-semibold text-zinc-900 dark:text-zinc-100">${escapeHtml(m.sender)}</span>
+                      <span class="text-[10px] font-mono text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span>
+                    </div>
+                    <p class="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">${escapeHtml(m.text)}</p>
+                    <div class="flex items-center gap-2 pt-0.5">
+                      <button onclick="ackMessage('${m.id}')" title="Seen by: ${escapeHtml(seen.join(', ') || 'none')}"
+                        class="text-[10px] font-mono px-2 py-0.5 rounded hairline ${alreadySeen ? 'bg-zinc-200 dark:bg-white/15 text-zinc-900 dark:text-white' : 'text-zinc-500 hover:text-zinc-200'}">
+                        ${alreadySeen ? "✓ Seen" : "✓ Got it"} (${seen.length})
+                      </button>
+                    </div>
                   </div>
-                  <p class="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">${escapeHtml(m.text)}</p>
-                </div>
-              `).join("")}
+                `;
+              }).join("")}
             </div>
             <form onsubmit="handleSendMessage(event)" class="p-3 border-t border-black/10 dark:border-white/[0.08] flex gap-2">
               <input id="chat-input" placeholder="Message #${escapeHtml(state.channel)} (use @name or @devs)..."
@@ -804,16 +926,16 @@
     function renderReports() {
       const total = state.tasks.length;
       const done = state.tasks.filter(t => t.status === "done").length;
+      const review = state.tasks.filter(t => t.status === "review").length;
       const open = total - done;
-      const urgent = state.tasks.filter(t => t.priority === "urgent" && t.status !== "done").length;
       return `
         <div class="space-y-4">
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
             ${[
               ["Total Tasks", total],
               ["Open", open],
+              ["In Review", review],
               ["Completed", done],
-              ["Urgent Open", urgent],
             ].map(([k, v]) => `
               <div class="bg-white dark:bg-graphite hairline rounded-xl p-4">
                 <p class="text-[11px] text-zinc-500">${k}</p>
@@ -845,12 +967,21 @@
               <button type="submit" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Broadcast</button>
             </form>
           </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 flex items-center justify-between gap-4">
-            <div class="min-w-0">
-              <h4 class="text-xs font-semibold">Connected Endpoint</h4>
-              <p class="text-[11px] font-mono text-zinc-500 break-all mt-1">${escapeHtml(API_URL)}</p>
+          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-2">
+            <h4 class="text-xs font-semibold">Team Availability (${state.users.length})</h4>
+            <div class="divide-y divide-white/[0.06]">
+              ${state.users.map(u => {
+                const sm = STATUS_META[u.status || "online"] || STATUS_META.online;
+                return `
+                  <div class="py-2 flex items-center justify-between text-xs">
+                    <span><strong>${escapeHtml(u.name)}</strong> <span class="font-mono text-zinc-500">@${escapeHtml(u.handle)}</span></span>
+                    <span class="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
+                      <span class="w-2 h-2 rounded-full ${sm.dot}"></span> ${sm.label}
+                    </span>
+                  </div>
+                `;
+              }).join("")}
             </div>
-            <button onclick="syncAll()" class="px-3 py-1.5 rounded-lg hairline text-xs font-semibold shrink-0">Force Sync</button>
           </div>
         </div>
       `;
@@ -887,12 +1018,15 @@
         const t = state.tasks.find(x => x.id === state.selectedTaskId);
         if (t) {
           const reqPhoto = t.photoRequired === true || t.photoRequired === "TRUE";
+          const shareText = encodeURIComponent(`[${t.code}] ${t.title} — Status: ${String(t.status || "").toUpperCase()} (Assignee: ${t.assignee || "Unassigned"})`);
           html += `
             <div onclick="state.selectedTaskId=null; render();" class="fixed inset-0 bg-black/50 glass flex justify-end z-40">
               <div onclick="event.stopPropagation()" class="w-full max-w-md h-full bg-white dark:bg-graphite border-l border-white/10 p-6 overflow-y-auto space-y-5">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-mono text-zinc-500">${escapeHtml(t.code)}</span>
                   <div class="flex items-center gap-2">
+                    <a href="https://wa.me/?text=${shareText}" target="_blank" class="px-2 py-1 rounded hairline text-[10px] font-mono">WhatsApp</a>
+                    <a href="mailto:?subject=${encodeURIComponent((t.code || '') + ': ' + (t.title || ''))}&body=${shareText}" class="px-2 py-1 rounded hairline text-[10px] font-mono">Email</a>
                     <button onclick="handleDeleteTask('${t.id}')" class="text-red-400 hover:bg-red-500/10 p-1.5 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                     <button onclick="state.selectedTaskId=null; render();" class="text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
                   </div>
@@ -901,22 +1035,24 @@
                   <h2 class="text-base font-semibold">${escapeHtml(t.title)}</h2>
                   <p class="text-xs text-zinc-500 mt-1">${escapeHtml(t.description || "No description provided.")}</p>
                 </div>
-                <div class="flex gap-2">
-                  ${["unread", "pending", "done"].map(st => `
+                <div class="grid grid-cols-4 gap-1.5">
+                  ${[["unread","To Do"],["pending","Active"],["review","Review"],["done","Done"]].map(([st, lbl]) => `
                     <button onclick="moveTaskStatus('${t.id}', '${st}')"
-                      class="flex-1 py-1.5 rounded-lg text-[11px] font-semibold hairline ${t.status === st ? 'bg-zinc-200 dark:bg-white/15 text-zinc-900 dark:text-white' : 'text-zinc-500'}">
-                      ${st === "unread" ? "To Do" : st === "pending" ? "In Progress" : "Done"}
+                      class="py-1.5 rounded-lg text-[10px] font-semibold hairline ${t.status === st ? 'btn-silver' : 'text-zinc-500'}">
+                      ${lbl}
                     </button>
                   `).join("")}
                 </div>
                 ${t.beforePhoto ? `<div><p class="text-[10px] font-mono text-zinc-500 mb-1">BEFORE PHOTO</p><img src="${escapeHtml(t.beforePhoto)}" class="rounded-lg max-h-44 object-cover" /></div>` : ""}
                 <div class="space-y-2 pt-3 border-t border-white/10">
                   <p class="text-xs font-semibold">${reqPhoto ? "Photo Proof Required to Complete" : "Completion Proof (Optional)"}</p>
-                  <input id="drawer-after-photo" value="${escapeHtml(t.afterPhoto || "")}" placeholder="After photo URL (required if toggled)"
+                  <input id="drawer-after-photo" value="${escapeHtml(t.afterPhoto || "")}" placeholder="After photo URL"
                     class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
                   <textarea id="drawer-proof-note" rows="3" placeholder="How was it fixed?"
                     class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none">${escapeHtml(t.proofNote || "")}</textarea>
-                  <button onclick="saveTaskProof('${t.id}')" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Save Proof & Mark Done</button>
+                  <button onclick="saveTaskProof('${t.id}')" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">
+                    ${canApprove() ? "Save Proof & Approve Done" : "Save Proof & Submit for Review"}
+                  </button>
                 </div>
               </div>
             </div>
@@ -974,11 +1110,45 @@
                 </div>
                 <button onclick="state.showProfile=null; render();"><i data-lucide="x" class="w-4 h-4"></i></button>
               </div>
+              ${p.id === state.user.id ? `
+                <div>
+                  <p class="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">Availability Status</p>
+                  <select onchange="changeMyStatus(this.value)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none">
+                    ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${(state.user.status || 'online') === k ? 'selected' : ''}>${v.label}</option>`).join("")}
+                  </select>
+                </div>
+              ` : ""}
               <div>
                 <p class="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">Groups</p>
                 <div class="flex flex-wrap gap-1.5">
                   ${myGroups.length ? myGroups.map(g => `<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-200">@${escapeHtml(g.handle)}</span>`).join("") : `<span class="text-xs text-zinc-500">No groups assigned</span>`}
                 </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.showShortcuts) {
+        html += `
+          <div onclick="state.showShortcuts=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-50">
+            <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3">
+              <div class="flex justify-between items-center">
+                <h3 class="text-sm font-semibold">Keyboard Shortcuts</h3>
+                <button onclick="state.showShortcuts=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <div class="space-y-2 text-xs">
+                ${[
+                  ["Ctrl + K", "Command palette"],
+                  ["C", "Create new task"],
+                  ["?", "Toggle this cheat sheet"],
+                  ["Esc", "Close any modal / drawer"],
+                ].map(([k, d]) => `
+                  <div class="flex items-center justify-between py-1 border-b border-white/[0.06]">
+                    <span class="text-zinc-400">${d}</span>
+                    <kbd class="px-2 py-0.5 rounded hairline font-mono text-[10px]">${k}</kbd>
+                  </div>
+                `).join("")}
               </div>
             </div>
           </div>
@@ -1053,6 +1223,10 @@
                   <input value="${escapeHtml(state.search)}" oninput="state.search=this.value; render();"
                     placeholder="Search..." class="hidden sm:block w-44 px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
                 ` : ""}
+                <select onchange="changeMyStatus(this.value)" title="Your availability"
+                  class="hidden sm:block px-2 py-1.5 text-[10px] font-mono rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none">
+                  ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${(state.user.status || 'online') === k ? 'selected' : ''}>${v.label}</option>`).join("")}
+                </select>
                 <button onclick="state.showCmd=true; render();" class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-mono rounded-lg hairline text-zinc-500">Ctrl+K</button>
                 <button onclick="syncAll()" title="Refresh from Google Sheets" class="p-1.5 rounded-lg hairline text-zinc-400 hover:text-zinc-100">
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
