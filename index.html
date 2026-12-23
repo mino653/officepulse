@@ -1,0 +1,32 @@
+const API_URL = "https://script.google.com/macros/s/AKfycbzkr3_kaXqcilMmwnWaS587wqKazmLsdlTgjJK3cTzbvPde2E68fnPbZAQpxmNg8H8U/exec";
+
+window.OfficePulseAPI = {
+  async get(action = "bootstrap") {
+    const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`);
+    return res.json();
+  },
+
+  async post(action, payload = {}) {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    return res.json();
+  },
+
+  bootstrap: () => window.OfficePulseAPI.get("bootstrap"),
+  login: (email, password) => window.OfficePulseAPI.post("login", { email, password }),
+  signup: (name, email, password) => window.OfficePulseAPI.post("signup", { name, email, password }),
+  createTask: (task, actor) => window.OfficePulseAPI.post("createTask", { ...task, actor }),
+  updateTask: (id, updates, actor) => window.OfficePulseAPI.post("updateTask", { id, updates, actor }),
+  deleteTask: (id, actor) => window.OfficePulseAPI.post("deleteTask", { id, actor }),
+  sendMessage: (msg) => window.OfficePulseAPI.post("sendMessage", msg),
+  createGroup: (name, handle, members, actor) =>
+    window.OfficePulseAPI.post("createGroup", { name, handle, members, actor }),
+  updateGroupMembers: (id, members) =>
+    window.OfficePulseAPI.post("updateGroupMembers", { id, members }),
+  addLibraryFix: (entry, actor) => window.OfficePulseAPI.post("addLibraryFix", { ...entry, actor }),
+  ownerBroadcast: (text, ownerKey) =>
+    window.OfficePulseAPI.post("ownerBroadcast", { text, ownerKey }),
+};
