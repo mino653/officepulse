@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>PulseOps — Team Operations</title>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Ctext x='16' y='21' font-family='Inter,sans-serif' font-size='13' font-weight='700' fill='%23F4F4F5' text-anchor='middle'%3EPO%3C/text%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
@@ -64,7 +65,6 @@
     .sidebar::-webkit-scrollbar { width: 4px; }
     .sidebar::-webkit-scrollbar-thumb { background: rgba(9,9,11,0.25); border-radius: 99px; }
 
-    /* Desktop hover-expand */
     @media (min-width: 768px) {
       .sidebar { width: 64px; position: relative; transform: translateX(0) !important; }
       .sidebar:hover { width: 236px; }
@@ -73,7 +73,6 @@
       .sidebar .nav-label { display: none; }
       .sidebar:hover .nav-label { display: inline-flex; align-items: center; }
     }
-    /* Mobile slide-over drawer */
     @media (max-width: 767px) {
       .sidebar { width: 248px; position: fixed; top: 0; left: 0; bottom: 0; z-index: 50; }
       .sidebar .nav-item { width: 100%; height: 40px; padding: 0 12px; justify-content: flex-start; }
@@ -115,8 +114,9 @@
     };
 
     const BACKUP_API_URL = "https://script.google.com/macros/s/AKfycbyBUefTH7skj6_-qDAIyx9O2pU-bNy4l-8aAbJBatYn5GlOvN_LgMIqyUB58ZFsyN88/exec";
-    const CACHE_KEY = "pulseops_cache_v4";
+    const CACHE_KEY = "pulseops_cache_v5";
     const SESSION_KEY = "op_session";
+    const LAST_SEEN_MSG_KEY = "pulseops_last_seen_msg";
 
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
@@ -183,6 +183,14 @@
       routine: { title: "Daily Check: ", tag: "OPS", priority: "low", desc: "Routine inspection checklist completed." },
     };
 
+    const SLASH_COMMANDS = [
+      { cmd: "/poll", usage: "/poll Question | Option 1 | Option 2", fill: "/poll ", desc: "Create a live voting poll", example: "/poll Deploy tonight? | Yes | Tomorrow" },
+      { cmd: "/task", usage: "/task <task title>", fill: "/task ", desc: "Create a new board task from chat", example: "/task Fix login button" },
+      { cmd: "/status", usage: "/status <online|busy|break|off>", fill: "/status ", desc: "Update your availability dot", example: "/status busy" },
+      { cmd: "/schedule", usage: "/schedule", fill: "/schedule", desc: "Open the message scheduler", example: "Pick date & time" },
+      { cmd: "/clear", usage: "/clear", fill: "/clear", desc: "Delete all messages in this channel (Owner)", example: "/clear", ownerOnly: true },
+    ];
+
     const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
 
     const state = {
@@ -196,12 +204,17 @@
       lockedChannels: JSON.parse(localStorage.getItem("op_locked_channels") || "[]"),
       pinnedNotice: localStorage.getItem("op_pinned_notice") || "",
       mobileMenuOpen: false,
-      mobileChatPane: "messages", // messages | channels | members
+      mobileChatPane: "messages",
       showMembers: true,
       showPins: false,
+      showScheduled: false,
+      showScheduleModal: false,
       replyTo: null,
       editingMsgId: null,
       holdMenuMsgId: null,
+      unreadCount: 0,
+      unreadPreview: "",
+      lastSeenMsgIso: localStorage.getItem(LAST_SEEN_MSG_KEY) || new Date().toISOString(),
       search: "",
       cmdQuery: "",
       quickFilter: "all",
@@ -247,6 +260,80 @@
       window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 2800);
     }
 
+    // Dynamic Browser Tab Title + Favicon Badge for Unread Messages / Pings
+    function updateTabAlert(count, previewText = "") {
+      state.unreadCount = count;
+      state.unreadPreview = previewText;
+      const fav = document.getElementById("dynamic-favicon");
+      if (count > 0) {
+        const badge = count > 9 ? "9+" : String(count);
+        document.title = `(${badge}) You got a message — PulseOps`;
+        if (fav) {
+          fav.href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Ctext x='15' y='21' font-family='Inter,sans-serif' font-size='12' font-weight='700' fill='%23F4F4F5' text-anchor='middle'%3EPO%3C/text%3E%3Ccircle cx='24' cy='8' r='7' fill='%23EF4444'/%3E%3Ctext x='24' y='11.5' font-family='Inter,sans-serif' font-size='8' font-weight='700' fill='%23FFFFFF' text-anchor='middle'%3E${badge}%3C/text%3E%3C/svg%3E`;
+        }
+      } else {
+        document.title = "PulseOps — Team Operations";
+        if (fav) {
+          fav.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Ctext x='16' y='21' font-family='Inter,sans-serif' font-size='13' font-weight='700' fill='%23F4F4F5' text-anchor='middle'%3EPO%3C/text%3E%3C/svg%3E";
+        }
+      }
+    }
+
+    function markMessagesRead() {
+      const nowIso = new Date().toISOString();
+      state.lastSeenMsgIso = nowIso;
+      localStorage.setItem(LAST_SEEN_MSG_KEY, nowIso);
+      updateTabAlert(0, "");
+      render();
+    }
+
+    function isMessageVisibleNow(m) {
+      if (!m.scheduledAt) return true;
+      return new Date(m.scheduledAt).getTime() <= Date.now();
+    }
+
+    function checkUnreadMessages() {
+      if (!state.user) return;
+      const myHandle = (state.user.handle || state.user.name || "").toLowerCase();
+      const newOnes = state.messages.filter(m => {
+        if (!isMessageVisibleNow(m)) return false;
+        const ts = m.scheduledAt || m.createdAt || "";
+        if (ts <= state.lastSeenMsgIso) return false;
+        if (m.senderHandle === myHandle || m.sender === state.user.name) return false;
+        return true;
+      });
+      if (newOnes.length > 0 && (document.hidden || state.view !== "chat")) {
+        const latest = newOnes[newOnes.length - 1];
+        const isPing = Array.isArray(latest.mentionsJson) && (latest.mentionsJson.includes("all") || latest.mentionsJson.includes(myHandle));
+        const label = isPing ? `${latest.sender} pinged you in #${latest.channel}` : `${latest.sender} in #${latest.channel}: ${String(latest.text || "").slice(0, 60)}`;
+        updateTabAlert(newOnes.length, label);
+      } else if (state.view === "chat" && !document.hidden) {
+        const nowIso = new Date().toISOString();
+        state.lastSeenMsgIso = nowIso;
+        localStorage.setItem(LAST_SEEN_MSG_KEY, nowIso);
+        if (state.unreadCount > 0) updateTabAlert(0, "");
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.view === "chat") markMessagesRead();
+    });
+
+    // Periodically refresh view when a scheduled message hits its delivery time
+    setInterval(() => {
+      if (!state.user) return;
+      const hadPending = state.messages.some(m => m.scheduledAt && !m.delivered && new Date(m.scheduledAt).getTime() <= Date.now());
+      if (hadPending) {
+        state.messages.forEach(m => {
+          if (m.scheduledAt && !m.delivered && new Date(m.scheduledAt).getTime() <= Date.now()) {
+            db.collection("messages").doc(m.id).update({ delivered: true }).catch(() => {});
+          }
+        });
+        checkUnreadMessages();
+        render();
+      }
+    }, 10000);
+
     function toggleTheme() {
       state.theme = state.theme === "dark" ? "light" : "dark";
       localStorage.setItem("op_theme", state.theme);
@@ -267,8 +354,7 @@
       if (!state.user) return;
       state.user.role = state.user.originalRole || "member";
       localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
-      state.view = "board";
-      state.mobileMenuOpen = false;
+      state.view = "board"; state.mobileMenuOpen = false;
       render();
       notify("Owner mode turned off");
     }
@@ -293,6 +379,7 @@
               if (me.bio !== undefined) state.user.bio = me.bio;
             }
           }
+          if (key === "messages") checkUnreadMessages();
           saveCache();
           render();
           scheduleSilentBackup();
@@ -305,7 +392,7 @@
       };
       listen("users", "users");
       listen("tasks", "tasks", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-      listen("messages", "messages", (a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      listen("messages", "messages", (a, b) => String(a.scheduledAt || a.createdAt || "").localeCompare(String(b.scheduledAt || b.createdAt || "")));
       listen("groups", "groups");
       listen("library", "library", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       listen("activity", "activity", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
@@ -318,22 +405,13 @@
 
     auth.onAuthStateChanged(async (fbUser) => {
       if (!fbUser) {
-        if (state.user && state.user.id === "owner_root") {
-          startRealtimeSync();
-        } else {
-          state.user = null;
-          localStorage.removeItem(SESSION_KEY);
-          stopRealtimeSync();
-        }
+        if (state.user && state.user.id === "owner_root") startRealtimeSync();
+        else { state.user = null; localStorage.removeItem(SESSION_KEY); stopRealtimeSync(); }
         render();
         return;
       }
       if (!fbUser.emailVerified) {
-        state.unverifiedEmail = fbUser.email;
-        state.user = null;
-        stopRealtimeSync();
-        render();
-        return;
+        state.unverifiedEmail = fbUser.email; state.user = null; stopRealtimeSync(); render(); return;
       }
       state.unverifiedEmail = null;
       const ref = db.collection("users").doc(fbUser.uid);
@@ -344,18 +422,13 @@
           id: fbUser.uid,
           name: data.name || fbUser.displayName || fbUser.email.split("@")[0],
           handle: data.handle || fbUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9]/g, ""),
-          email: fbUser.email,
-          role: data.role || "member",
-          status: data.status || "online",
-          photoURL: data.photoURL || "",
-          title: data.title || "",
-          bio: data.bio || "",
+          email: fbUser.email, role: data.role || "member", status: data.status || "online",
+          photoURL: data.photoURL || "", title: data.title || "", bio: data.bio || "",
         };
       } else {
         const handle = fbUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
         state.user = {
-          id: fbUser.uid,
-          name: fbUser.displayName || fbUser.email.split("@")[0],
+          id: fbUser.uid, name: fbUser.displayName || fbUser.email.split("@")[0],
           handle, email: fbUser.email, role: "member", status: "online",
           photoURL: "", title: "", bio: "", createdAt: new Date().toISOString(),
         };
@@ -378,7 +451,7 @@
         state.showCmd = false; state.showShortcuts = false; state.showCreateTask = false;
         state.showCreateGroup = false; state.selectedTaskId = null; state.showProfile = null;
         state.holdMenuMsgId = null; state.editingMsgId = null; state.replyTo = null;
-        state.mobileMenuOpen = false;
+        state.mobileMenuOpen = false; state.showScheduleModal = false;
         state.selectedIds.clear();
         render();
         return;
@@ -430,7 +503,7 @@
     function getUserMentions() {
       if (!state.user) return [];
       const h = (state.user.handle || state.user.name || "").toLowerCase();
-      return state.messages.filter(m => Array.isArray(m.mentionsJson) && m.mentionsJson.map(x => String(x).toLowerCase()).includes(h));
+      return state.messages.filter(m => isMessageVisibleNow(m) && Array.isArray(m.mentionsJson) && (m.mentionsJson.map(x => String(x).toLowerCase()).includes(h) || m.mentionsJson.map(x => String(x).toLowerCase()).includes("all")));
     }
 
     function dueBadge(dueDate, status) {
@@ -443,16 +516,35 @@
       return "";
     }
 
+    // 1-Day Auto-Archive OR Immediate Manual Archive by Manager
     function isArchived(t) {
+      if (t.archived === true) return true;
+      if (t.archived === false) return false;
       if (t.status !== "done") return false;
-      const d = t.createdAt ? new Date(t.createdAt) : null;
-      return d && ((Date.now() - d.getTime()) > 7 * 86400000);
+      const doneTs = t.completedAt || t.createdAt;
+      const d = doneTs ? new Date(doneTs) : null;
+      return d && ((Date.now() - d.getTime()) > 1 * 86400000); // 1 day
+    }
+
+    function archiveTaskNow(taskId) {
+      if (!canApprove()) { notify("Only Admins/Owner can archive immediately.", true); return; }
+      state.selectedTaskId = null;
+      db.collection("tasks").doc(taskId).update({ archived: true, archivedAt: new Date().toISOString() })
+        .then(() => { logActivity("archived a task"); notify("Task sent to Archive"); })
+        .catch(err => notify("Archive failed: " + err.message, true));
+    }
+
+    function restoreTaskFromArchive(taskId) {
+      if (!canApprove()) { notify("Only Admins/Owner can restore archived tasks.", true); return; }
+      db.collection("tasks").doc(taskId).update({ archived: false, status: "pending" })
+        .then(() => notify("Task restored to In Progress"))
+        .catch(err => notify("Restore failed: " + err.message, true));
     }
 
     function exportCSV() {
       const rows = [
-        ["Code", "Title", "Status", "Priority", "Tag", "Assignee", "Due Date", "Photo Required", "Proof Note"],
-        ...state.tasks.map(t => [t.code, `"${String(t.title||"").replace(/"/g,'""')}"`, t.status, t.priority, t.tag, t.assignee, t.dueDate || "", t.photoRequired ? "YES" : "NO", `"${String(t.proofNote||"").replace(/"/g,'""')}"`])
+        ["Code", "Title", "Status", "Priority", "Tag", "Assignee", "Due Date", "Archived", "Photo Required", "Proof Note"],
+        ...state.tasks.map(t => [t.code, `"${String(t.title||"").replace(/"/g,'""')}"`, t.status, t.priority, t.tag, t.assignee, t.dueDate || "", isArchived(t) ? "YES" : "NO", t.photoRequired ? "YES" : "NO", `"${String(t.proofNote||"").replace(/"/g,'""')}"`])
       ];
       const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `pulseops-${new Date().toISOString().slice(0,10)}.csv`; a.click();
@@ -493,9 +585,7 @@
         } else {
           await auth.signInWithEmailAndPassword(email, pwEl.value);
         }
-      } catch (err) {
-        state.authError = err.message || "Authentication failed.";
-      }
+      } catch (err) { state.authError = err.message || "Authentication failed."; }
       state.loading = false; render();
     }
 
@@ -604,7 +694,7 @@
         dueDate: document.getElementById("t-due").value,
         photoRequired: document.getElementById("t-photoreq").checked,
         beforePhoto: document.getElementById("t-before").value.trim(),
-        afterPhoto: "", proofNote: "", status: "unread",
+        afterPhoto: "", proofNote: "", status: "unread", archived: false,
         createdBy: state.user.name, createdAt: new Date().toISOString(),
       };
       state.showCreateTask = false; render();
@@ -620,7 +710,9 @@
       if (newStatus === "done" && task.photoRequired && !task.afterPhoto) {
         state.selectedTaskId = taskId; notify("Paste an After Photo proof URL first.", true); render(); return;
       }
-      db.collection("tasks").doc(taskId).update({ status: newStatus })
+      const patch = { status: newStatus };
+      if (newStatus === "done") { patch.completedAt = new Date().toISOString(); patch.archived = false; }
+      db.collection("tasks").doc(taskId).update(patch)
         .then(() => notify(`${task.code} → ${newStatus.toUpperCase()}`))
         .catch(err => notify("Update failed: " + err.message, true));
     }
@@ -629,8 +721,10 @@
       const afterPhoto = document.getElementById("drawer-after-photo").value.trim();
       const proofNote = document.getElementById("drawer-proof-note").value.trim();
       const targetStatus = canApprove() ? "done" : "review";
-      db.collection("tasks").doc(taskId).update({ afterPhoto, proofNote, status: targetStatus })
-        .then(() => notify(targetStatus === "done" ? "Approved & closed" : "Proof saved — sent to Review"))
+      const patch = { afterPhoto, proofNote, status: targetStatus };
+      if (targetStatus === "done") { patch.completedAt = new Date().toISOString(); patch.archived = false; }
+      db.collection("tasks").doc(taskId).update(patch)
+        .then(() => notify(targetStatus === "done" ? "Approved & closed (auto-archives in 1 day)" : "Proof saved — sent to Review"))
         .catch(err => notify("Proof save failed: " + err.message, true));
     }
 
@@ -662,11 +756,25 @@
       if (newStatus === "done" && !canApprove()) { notify("Only Admins/Owner can approve to Done.", true); return; }
       try {
         const batch = db.batch();
-        ids.forEach(id => batch.update(db.collection("tasks").doc(id), { status: newStatus }));
+        const patch = { status: newStatus };
+        if (newStatus === "done") { patch.completedAt = new Date().toISOString(); patch.archived = false; }
+        ids.forEach(id => batch.update(db.collection("tasks").doc(id), patch));
         state.selectedIds.clear(); render();
         await batch.commit();
         notify(`${ids.length} tasks → ${newStatus.toUpperCase()}`);
       } catch (err) { notify("Bulk move failed: " + err.message, true); }
+    }
+
+    async function bulkArchive() {
+      const ids = Array.from(state.selectedIds);
+      if (!ids.length || !canApprove()) return;
+      try {
+        const batch = db.batch();
+        ids.forEach(id => batch.update(db.collection("tasks").doc(id), { archived: true, archivedAt: new Date().toISOString() }));
+        state.selectedIds.clear(); render();
+        await batch.commit();
+        notify(`Archived ${ids.length} tasks`);
+      } catch (err) { notify("Bulk archive failed: " + err.message, true); }
     }
 
     async function bulkDelete() {
@@ -682,8 +790,128 @@
     }
 
     // =========================================================================
-    // 4. DISCORD + WHATSAPP CHAT ACTIONS
+    // 4. DISCORD + WHATSAPP CHAT, @ MENTIONS, / COMMANDS & SCHEDULER
     // =========================================================================
+    function updateChatInputHints(val) {
+      const slashBox = document.getElementById("slash-hint-box");
+      const mentionBox = document.getElementById("mention-hint-box");
+
+      // 1) Slash command helper
+      if (slashBox) {
+        if (!val.startsWith("/")) {
+          slashBox.classList.add("hidden"); slashBox.innerHTML = "";
+        } else {
+          const typed = val.split(" ")[0].toLowerCase();
+          const matches = SLASH_COMMANDS.filter(c => (!c.ownerOnly || isOwner()) && c.cmd.startsWith(typed));
+          const exact = SLASH_COMMANDS.find(c => c.cmd === typed);
+          if (exact && val.includes(" ")) {
+            let nextHint = exact.usage;
+            if (exact.cmd === "/poll") {
+              const parts = val.slice(6).split("|");
+              if (parts.length === 1) nextHint = "Type your Question, then add  | Option 1 | Option 2";
+              else if (parts.length === 2) nextHint = "Type Option 1, then add  | Option 2";
+              else nextHint = "Ready! Add more  | Option  or press Send";
+            } else if (exact.cmd === "/task") nextHint = "Type the task title, then press Send";
+            else if (exact.cmd === "/status") nextHint = "Type: online, busy, break, or off";
+            slashBox.classList.remove("hidden");
+            slashBox.innerHTML = `<div class="px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2"><div><span class="font-mono font-semibold text-emerald-400">${escapeHtml(exact.cmd)}</span> <span class="text-zinc-300">${escapeHtml(nextHint)}</span></div><span class="font-mono text-[10px] text-zinc-500 hidden sm:inline">e.g. ${escapeHtml(exact.example)}</span></div>`;
+          } else if (matches.length > 0) {
+            slashBox.classList.remove("hidden");
+            slashBox.innerHTML = matches.map(c => `<button type="button" onclick="fillSlashCommand('${c.fill}')" class="w-full text-left px-3 py-2 hover:bg-white/10 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] last:border-0"><div class="min-w-0"><span class="font-mono font-semibold text-xs text-emerald-400">${escapeHtml(c.cmd)}</span> <span class="font-mono text-[11px] text-zinc-300 ml-1">${escapeHtml(c.usage.replace(c.cmd,"").trim())}</span><p class="text-[10px] text-zinc-500">${escapeHtml(c.desc)}</p></div><span class="font-mono text-[10px] text-zinc-500 hidden sm:inline shrink-0">${escapeHtml(c.example)}</span></button>`).join("");
+          } else {
+            slashBox.classList.add("hidden");
+          }
+        }
+      }
+
+      // 2) Live @mention autocomplete (@all + groups + members)
+      if (mentionBox) {
+        const match = val.match(/@([a-zA-Z0-9_]*)$/);
+        if (!match) {
+          mentionBox.classList.add("hidden"); mentionBox.innerHTML = "";
+          return;
+        }
+        const query = match[1].toLowerCase();
+        const candidates = [
+          { handle: "all", label: "@all", sub: "Ping everyone in the workspace", isAll: true },
+          ...state.groups.map(g => ({ handle: g.handle, label: `@${g.handle}`, sub: `Group: ${g.name}` })),
+          ...state.users.map(u => ({ handle: u.handle || u.name.toLowerCase().replace(/[^a-z0-9]/g, ""), label: u.name, sub: `@${u.handle || "user"}`, status: u.status || "online", photoURL: u.photoURL || "" })),
+        ].filter(c => c.handle.toLowerCase().includes(query) || c.label.toLowerCase().includes(query));
+
+        if (candidates.length === 0) { mentionBox.classList.add("hidden"); return; }
+        mentionBox.classList.remove("hidden");
+        mentionBox.innerHTML = candidates.slice(0, 8).map(c => {
+          const dot = STATUS_META[c.status || "online"]?.dot || "bg-emerald-500";
+          return `<button type="button" onclick="insertMention('${escapeHtml(c.handle)}')" class="w-full text-left px-3 py-2 hover:bg-white/10 flex items-center gap-2.5 border-b border-white/[0.05] last:border-0">
+            ${c.isAll ? `<div class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-[11px] font-bold shrink-0">@</div>` : avatarHtml({ name: c.label, photoURL: c.photoURL }, "w-6 h-6", "text-[10px]")}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5"><span class="text-xs font-semibold truncate">${escapeHtml(c.label)}</span>${c.status ? `<span class="w-2 h-2 rounded-full ${dot}"></span>` : ""}</div>
+              <p class="text-[10px] text-zinc-500 truncate">${escapeHtml(c.sub)}</p>
+            </div>
+            <span class="text-[10px] font-mono text-zinc-400 shrink-0">@${escapeHtml(c.handle)}</span>
+          </button>`;
+        }).join("");
+      }
+    }
+
+    function fillSlashCommand(text) {
+      if (text === "/schedule") { state.showScheduleModal = true; render(); return; }
+      const inp = document.getElementById("chat-input");
+      if (!inp) return;
+      inp.value = text; inp.focus();
+      updateChatInputHints(text);
+    }
+
+    function insertMention(handle) {
+      const inp = document.getElementById("chat-input");
+      if (!inp) return;
+      inp.value = inp.value.replace(/@([a-zA-Z0-9_]*)$/, `@${handle} `);
+      inp.focus();
+      updateChatInputHints(inp.value);
+    }
+
+    function resolveMentionsFromText(text) {
+      const raw = (text.match(/@[a-zA-Z0-9_]+/g) || []).map(m => m.slice(1).toLowerCase());
+      const resolved = new Set(raw);
+      if (raw.includes("all")) {
+        resolved.add("all");
+        state.users.forEach(u => { if (u.handle) resolved.add(String(u.handle).toLowerCase()); });
+      }
+      state.groups.forEach(g => {
+        if (raw.includes(String(g.handle).toLowerCase())) {
+          (g.membersJson || []).forEach(m => resolved.add(String(m).toLowerCase()));
+        }
+      });
+      return Array.from(resolved);
+    }
+
+    function handleScheduleMessage(e) {
+      e.preventDefault();
+      const text = document.getElementById("sched-text").value.trim();
+      const when = document.getElementById("sched-time").value;
+      const ch = document.getElementById("sched-channel").value;
+      if (!text || !when) return;
+      const dt = new Date(when);
+      if (isNaN(dt.getTime())) { notify("Pick a valid date & time", true); return; }
+      const handle = (state.user.handle || state.user.name).toLowerCase().replace(/\s+/g, "");
+      state.showScheduleModal = false;
+      render();
+      db.collection("messages").add({
+        channel: ch, sender: state.user.name, senderHandle: handle,
+        text, reactions: {}, pinned: false, delivered: false,
+        scheduledAt: dt.toISOString(),
+        mentionsJson: resolveMentionsFromText(text),
+        seenByJson: [handle], createdAt: new Date().toISOString()
+      }).then(() => notify(`Scheduled for ${dt.toLocaleString()}`))
+        .catch(err => notify("Schedule failed: " + err.message, true));
+    }
+
+    function sendScheduledNow(msgId) {
+      db.collection("messages").doc(msgId).update({ scheduledAt: new Date().toISOString(), delivered: true })
+        .then(() => notify("Scheduled message sent now"))
+        .catch(err => notify("Send failed: " + err.message, true));
+    }
+
     let holdTimer = null;
     function startHold(msgId) {
       clearTimeout(holdTimer);
@@ -700,9 +928,7 @@
       if (reactions[emoji].includes(myKey)) {
         reactions[emoji] = reactions[emoji].filter(x => x !== myKey);
         if (reactions[emoji].length === 0) delete reactions[emoji];
-      } else {
-        reactions[emoji].push(myKey);
-      }
+      } else reactions[emoji].push(myKey);
       state.holdMenuMsgId = null;
       db.collection("messages").doc(msgId).update({ reactions })
         .catch(err => notify("Reaction failed: " + err.message, true));
@@ -718,8 +944,7 @@
       const msg = state.messages.find(m => m.id === msgId);
       if (!msg) return;
       state.replyTo = { id: msg.id, sender: msg.sender, text: String(msg.text || "").slice(0, 90) };
-      state.holdMenuMsgId = null;
-      render();
+      state.holdMenuMsgId = null; render();
       setTimeout(() => document.getElementById("chat-input")?.focus(), 20);
     }
 
@@ -743,9 +968,7 @@
     }
 
     function startEditMessage(msgId) {
-      state.editingMsgId = msgId;
-      state.holdMenuMsgId = null;
-      render();
+      state.editingMsgId = msgId; state.holdMenuMsgId = null; render();
       setTimeout(() => document.getElementById("edit-msg-input")?.focus(), 20);
     }
 
@@ -790,6 +1013,8 @@
 
     function handleSendMessage(e) {
       e.preventDefault();
+      document.getElementById("slash-hint-box")?.classList.add("hidden");
+      document.getElementById("mention-hint-box")?.classList.add("hidden");
       if (!canPostInChannel(state.channel)) {
         notify(state.announcementChannels.includes(state.channel) ? "Only Admins/Owner can post in #announcements." : "Channel is locked (read-only).", true);
         return;
@@ -800,6 +1025,7 @@
       inp.value = "";
       const handle = (state.user.handle || state.user.name).toLowerCase().replace(/\s+/g, "");
 
+      if (text === "/schedule") { state.showScheduleModal = true; render(); return; }
       if (text.startsWith("/task ")) {
         const title = text.slice(6).trim();
         if (title) {
@@ -807,7 +1033,7 @@
           db.collection("tasks").add({
             code, title, description: `Created from #${state.channel} via /task`,
             assignee: state.user.name, priority: "normal", tag: "OPS", dueDate: "",
-            photoRequired: false, beforePhoto: "", afterPhoto: "", proofNote: "", status: "unread",
+            photoRequired: false, beforePhoto: "", afterPhoto: "", proofNote: "", status: "unread", archived: false,
             createdBy: state.user.name, createdAt: new Date().toISOString()
           }).then(() => notify(`Created ${code} from chat`));
         }
@@ -841,14 +1067,11 @@
         return;
       }
 
-      const rawMentions = (text.match(/@[a-zA-Z0-9_]+/g) || []).map(m => m.slice(1).toLowerCase());
-      const resolved = new Set(rawMentions);
-      state.groups.forEach(g => { if (rawMentions.includes(String(g.handle).toLowerCase())) (g.membersJson || []).forEach(m => resolved.add(m)); });
-
       const payload = {
         channel: state.channel, sender: state.user.name, senderHandle: handle,
         text, reactions: {}, pinned: false,
-        mentionsJson: Array.from(resolved), seenByJson: [handle], createdAt: new Date().toISOString()
+        mentionsJson: resolveMentionsFromText(text),
+        seenByJson: [handle], createdAt: new Date().toISOString()
       };
       if (state.replyTo) payload.replyTo = state.replyTo;
       state.replyTo = null;
@@ -915,10 +1138,10 @@
         db.collection("messages").add({
           channel: ch, sender: "Owner", senderHandle: "owner",
           text: "[BROADCAST] " + text, reactions: {}, pinned: ch === "announcements",
-          mentionsJson: [], seenByJson: ["owner"], createdAt: new Date().toISOString()
+          mentionsJson: ["all"], seenByJson: ["owner"], createdAt: new Date().toISOString()
         });
       });
-      notify("Global broadcast sent");
+      notify("Global broadcast sent (@all)");
     }
 
     function toggleChannelLock(ch) {
@@ -989,13 +1212,13 @@
     }
 
     function renderSidebar() {
-      const mentions = getUserMentions().length;
+      const chatBadge = state.unreadCount || getUserMentions().length || 0;
       const myStatus = STATUS_META[state.user.status || "online"] || STATUS_META.online;
       const items = [
         { id: "board", icon: "layout-grid", label: "Board" },
         { id: "list", icon: "list", label: "List View" },
         { id: "archive", icon: "archive", label: "Archive" },
-        { id: "chat", icon: "hash", label: "Team Chat", badge: mentions || 0 },
+        { id: "chat", icon: "hash", label: "Team Chat", badge: chatBadge },
         { id: "handover", icon: "clipboard-list", label: "Handover Log" },
         { id: "library", icon: "book-open", label: "Fix Library" },
         { id: "groups", icon: "users", label: "Groups" },
@@ -1015,7 +1238,7 @@
               </div>
               <button onclick="state.mobileMenuOpen=false; render();" class="md:hidden p-1 rounded-md hover:bg-black/10"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
-            ${items.map(it => `<button onclick="state.view='${it.id}'; state.mobileMenuOpen=false; render();" title="${it.label}" class="nav-item gap-3 text-xs ${state.view === it.id ? 'active' : ''}"><i data-lucide="${it.icon}" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label flex-1 text-left">${it.label}</span>${it.badge ? `<span class="nav-label text-[10px] font-bold bg-zinc-950 text-zinc-100 px-1.5 py-0.5 rounded-full tabular">${it.badge}</span>` : ""}</button>`).join("")}
+            ${items.map(it => `<button onclick="state.view='${it.id}'; state.mobileMenuOpen=false; if('${it.id}'==='chat'){markMessagesRead();} else {render();}" title="${it.label}" class="nav-item gap-3 text-xs ${state.view === it.id ? 'active' : ''}"><i data-lucide="${it.icon}" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label flex-1 text-left">${it.label}</span>${it.badge ? `<span class="nav-label text-[10px] font-bold bg-red-600 text-white px-1.5 py-0.5 rounded-full tabular">${it.badge}</span>` : ""}</button>`).join("")}
           </div>
           <div class="flex flex-col gap-1.5 px-2 border-t border-black/15 pt-3 mt-4">
             <button onclick="state.showShortcuts=true; state.mobileMenuOpen=false; render();" title="Shortcuts (?)" class="nav-item gap-3 text-xs"><i data-lucide="keyboard" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label">Shortcuts (?)</span></button>
@@ -1072,6 +1295,7 @@
           <button onclick="bulkMove('pending')" class="px-2 py-1 rounded-md text-[11px] hairline">Active</button>
           <button onclick="bulkMove('review')" class="px-2 py-1 rounded-md text-[11px] bg-amber-500/20 text-amber-300">Review</button>
           ${canApprove() ? `<button onclick="bulkMove('done')" class="px-2 py-1 rounded-md text-[11px] btn-silver font-semibold">Done</button>` : ""}
+          ${canApprove() ? `<button onclick="bulkArchive()" class="px-2 py-1 rounded-md text-[11px] bg-zinc-700 text-white font-semibold">Archive</button>` : ""}
           <button onclick="bulkDelete()" class="px-2 py-1 rounded-md text-[11px] bg-red-600 text-white font-semibold">Del</button>
           <button onclick="state.selectedIds.clear(); render();" class="ml-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
@@ -1083,7 +1307,7 @@
         { key: "unread", label: "To Do", dot: "bg-red-500" },
         { key: "pending", label: "In Progress", dot: "bg-zinc-400" },
         { key: "review", label: "Review", dot: "bg-amber-400" },
-        { key: "done", label: "Done", dot: "bg-emerald-500" },
+        { key: "done", label: "Done (1d auto-archive)", dot: "bg-emerald-500" },
       ];
       const tasks = filteredTasks();
       return `${renderFilterBar()}
@@ -1114,7 +1338,7 @@
                         <div class="flex items-center gap-1 shrink-0">
                           <a href="https://wa.me/?text=${shareText}" target="_blank" onclick="event.stopPropagation()" class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200 font-mono">WA</a>
                           <a href="mailto:?subject=${encodeURIComponent((t.code||'')+': '+(t.title||''))}&body=${shareText}" onclick="event.stopPropagation()" class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200 font-mono">Mail</a>
-                          ${t.status !== "done" && canApprove() ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold">Approve</button>` : (t.status !== "review" && t.status !== "done" ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'review');" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-semibold">Review</button>` : "")}
+                          ${t.status === "done" && canApprove() ? `<button onclick="event.stopPropagation(); archiveTaskNow('${t.id}');" class="px-2 py-0.5 rounded bg-zinc-700 text-zinc-100 font-semibold">Archive</button>` : (t.status !== "done" && canApprove() ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold">Approve</button>` : (t.status !== "review" && t.status !== "done" ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'review');" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-semibold">Review</button>` : ""))}
                         </div>
                       </div>
                     </div>`;
@@ -1126,416 +1350,11 @@
 
     function renderList(includeArchived = false) {
       const tasks = filteredTasks(includeArchived);
-      return `${includeArchived ? `<p class="text-xs text-zinc-500 mb-3">Completed tasks older than 7 days appear here automatically.</p>` : renderFilterBar()}
+      return `${includeArchived ? `<p class="text-xs text-zinc-500 mb-3">Completed tasks automatically move here after 1 day, or immediately when archived by a Manager/Owner.</p>` : renderFilterBar()}
         <div class="bg-white dark:bg-graphite hairline rounded-xl overflow-x-auto">
-          <table class="w-full min-w-[600px] text-left text-xs">
+          <table class="w-full min-w-[640px] text-left text-xs">
             <thead class="border-b border-black/10 dark:border-white/[0.08] text-zinc-500 text-[11px]">
-              <tr><th class="py-3 px-4 w-8"><input type="checkbox" onclick="toggleSelectAll()" class="accent-zinc-200" /></th><th class="py-3 px-4">Code</th><th class="py-3 px-4">Title</th><th class="py-3 px-4">Status</th><th class="py-3 px-4">Priority</th><th class="py-3 px-4">Assignee</th><th class="py-3 px-4">Due</th></tr>
+              <tr><th class="py-3 px-4 w-8"><input type="checkbox" onclick="toggleSelectAll()" class="accent-zinc-200" /></th><th class="py-3 px-4">Code</th><th class="py-3 px-4">Title</th><th class="py-3 px-4">Status</th><th class="py-3 px-4">Priority</th><th class="py-3 px-4">Assignee</th><th class="py-3 px-4">Due</th>${includeArchived && canApprove() ? `<th class="py-3 px-4 text-right">Action</th>` : ""}</tr>
             </thead>
             <tbody class="divide-y divide-black/5 dark:divide-white/[0.05]">
-              ${tasks.map(t => `<tr onclick="state.selectedTaskId='${t.id}'; render();" class="hover:bg-zinc-50 dark:hover:bg-white/[0.03] cursor-pointer"><td class="py-3 px-4" onclick="toggleSelect('${t.id}', event)"><input type="checkbox" ${state.selectedIds.has(t.id) ? "checked" : ""} class="accent-zinc-200" /></td><td class="py-3 px-4 font-mono text-zinc-500">${escapeHtml(t.code)}</td><td class="py-3 px-4 font-medium">${escapeHtml(t.title)}</td><td class="py-3 px-4 uppercase text-[10px] font-mono">${escapeHtml(t.status)}</td><td class="py-3 px-4 uppercase text-[10px]">${escapeHtml(t.priority)}</td><td class="py-3 px-4 text-zinc-500">${escapeHtml(t.assignee)}</td><td class="py-3 px-4 font-mono text-zinc-500">${escapeHtml(t.dueDate || "—")} ${dueBadge(t.dueDate, t.status)}</td></tr>`).join("")}
-            </tbody>
-          </table>
-          ${tasks.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-10">No tasks found.</p>` : ""}
-        </div>`;
-    }
-
-    function renderMemberListHtml() {
-      const groups = { online: [], busy: [], on_break: [], off_shift: [] };
-      state.users.forEach(u => {
-        const st = (state.user && u.id === state.user.id) ? (state.user.status || "online") : (u.status || "online");
-        (groups[st] || groups.off_shift).push(u);
-      });
-      return ["online","busy","on_break","off_shift"].map(st => {
-        const list = groups[st];
-        if (!list.length) return "";
-        const sm = STATUS_META[st];
-        return `
-          <div class="space-y-1.5">
-            <p class="text-[10px] font-mono uppercase text-zinc-500 px-1">${sm.label} — ${list.length}</p>
-            ${list.map(u => `
-              <div onclick="state.showProfile = state.users.find(x=>x.id==='${u.id}') || state.user; render();" class="flex items-center gap-2 px-1.5 py-1.5 rounded-lg hover:bg-white/[0.05] cursor-pointer">
-                <div class="relative shrink-0">${avatarHtml(u, "w-7 h-7", "text-[10px]")}<span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-graphite ${sm.dot}"></span></div>
-                <div class="min-w-0">
-                  <p class="text-xs font-medium truncate">${escapeHtml(u.name)}</p>
-                  ${u.bio || u.title ? `<p class="text-[10px] text-zinc-500 truncate">${escapeHtml(u.bio || u.title)}</p>` : ""}
-                </div>
-              </div>`).join("")}
-          </div>`;
-      }).join("");
-    }
-
-    function renderChat() {
-      const msgs = state.messages.filter(m => m.channel === state.channel);
-      const pinnedMsgs = msgs.filter(m => m.pinned);
-      const myKey = state.user.id || state.user.handle || state.user.name;
-      const myHandle = (state.user.handle || state.user.name || "").toLowerCase();
-      const canPost = canPostInChannel(state.channel);
-      const isAnnounce = state.announcementChannels.includes(state.channel);
-      const locked = state.lockedChannels.includes(state.channel);
-
-      return `
-        <div class="h-full flex flex-col gap-2 min-w-0">
-          <!-- Mobile Chat Pane Switcher -->
-          <div class="flex md:hidden items-center gap-1.5 shrink-0">
-            <button onclick="state.mobileChatPane='channels'; render();" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium ${state.mobileChatPane==='channels'?'btn-silver':'hairline text-zinc-400'}"># Channels</button>
-            <button onclick="state.mobileChatPane='messages'; render();" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium ${state.mobileChatPane==='messages'?'btn-silver':'hairline text-zinc-400'}">Chat</button>
-            <button onclick="state.mobileChatPane='members'; render();" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium ${state.mobileChatPane==='members'?'btn-silver':'hairline text-zinc-400'}">Members</button>
-          </div>
-
-          <div class="flex-1 flex gap-3 min-h-0 min-w-0 overflow-hidden">
-            <!-- Channels Sidebar -->
-            <div class="${state.mobileChatPane==='channels'?'flex':'hidden'} md:flex flex-col w-full md:w-44 lg:w-48 shrink-0 bg-white dark:bg-graphite hairline rounded-xl p-3 space-y-1 overflow-y-auto">
-              <p class="text-[10px] font-mono uppercase text-zinc-500 px-2 mb-1.5">Channels</p>
-              ${state.channels.map(ch => {
-                const ann = state.announcementChannels.includes(ch);
-                const lck = state.lockedChannels.includes(ch);
-                return `<button onclick="state.channel='${ch}'; state.mobileChatPane='messages'; state.replyTo=null; state.showPins=false; render();" class="w-full flex items-center justify-between px-2.5 py-2 md:py-1.5 rounded-md text-xs ${state.channel === ch ? 'bg-zinc-200 dark:bg-white/10 font-semibold' : 'text-zinc-500 hover:bg-white/[0.05]'}"><span class="truncate">${ann ? "📢" : "#"} ${ch}</span>${lck ? `<i data-lucide="lock" class="w-3 h-3 opacity-60 shrink-0"></i>` : ""}</button>`;
-              }).join("")}
-              <p class="text-[10px] font-mono uppercase text-zinc-500 px-2 pt-4 mb-1">Group Pings</p>
-              ${state.groups.map(g => `<div class="px-2.5 py-1 text-[11px] font-mono text-zinc-300">@${escapeHtml(g.handle)}</div>`).join("")}
-            </div>
-
-            <!-- Main Chat Pane -->
-            <div class="${state.mobileChatPane==='messages'?'flex':'hidden'} md:flex flex-1 flex-col bg-white dark:bg-graphite hairline rounded-xl overflow-hidden relative min-w-0">
-              <div class="px-3 sm:px-4 py-2.5 border-b border-black/10 dark:border-white/[0.08] text-xs font-semibold flex items-center justify-between gap-2 shrink-0">
-                <div class="flex items-center gap-1.5 min-w-0 truncate">
-                  <span class="truncate">${isAnnounce ? "📢" : "#"} ${escapeHtml(state.channel)}</span>
-                  ${isAnnounce ? `<span class="hidden sm:inline text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">ANNOUNCEMENTS</span>` : ""}
-                  ${locked ? `<span class="text-[9px] font-mono text-amber-400">LOCKED</span>` : ""}
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="state.showPins=!state.showPins; render();" class="px-2 py-1 rounded-md hairline text-[10px] font-mono ${state.showPins?'bg-white/15':''}" title="Pinned Messages">📌 ${pinnedMsgs.length}</button>
-                  <button onclick="state.showMembers=!state.showMembers; render();" class="hidden lg:inline-flex px-2 py-1 rounded-md hairline text-[10px] font-mono" title="Toggle Members">👥</button>
-                </div>
-              </div>
-
-              ${state.showPins ? `
-                <div class="p-3 bg-zinc-100 dark:bg-black/40 border-b border-white/10 max-h-40 overflow-y-auto space-y-2 shrink-0">
-                  <div class="flex justify-between text-[10px] font-mono uppercase text-zinc-400"><span>Pinned in #${escapeHtml(state.channel)}</span><button onclick="state.showPins=false; render();">Close</button></div>
-                  ${pinnedMsgs.length === 0 ? `<p class="text-[11px] text-zinc-500">No pinned messages yet.</p>` : ""}
-                  ${pinnedMsgs.map(pm => `<div onclick="jumpToMessage('${pm.id}'); state.showPins=false; render();" class="cursor-pointer p-2 rounded-lg bg-white dark:bg-graphite hairline text-xs"><strong class="text-[10px]">${escapeHtml(pm.sender)}:</strong> <span class="text-zinc-400">${escapeHtml(pm.text)}</span></div>`).join("")}
-                </div>` : ""}
-
-              <div class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3" onclick="if(state.holdMenuMsgId){state.holdMenuMsgId=null; render();}">
-                ${msgs.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-12">No messages yet. Hold any message to react!</p>` : ""}
-                ${msgs.map(m => {
-                  const senderUser = state.users.find(u => u.handle === m.senderHandle || u.name === m.sender) || { name: m.sender, photoURL: "" };
-                  const reactions = m.reactions || {};
-                  const seen = Array.isArray(m.seenByJson) ? m.seenByJson : [];
-                  const alreadySeen = seen.includes(myHandle);
-                  const isMine = m.senderHandle === myHandle || m.sender === state.user.name || isOwner();
-                  const showHold = state.holdMenuMsgId === m.id;
-                  const isEditing = state.editingMsgId === m.id;
-
-                  return `
-                    <div id="msg-${m.id}"
-                         onmousedown="startHold('${m.id}')" onmouseup="cancelHold()" onmouseleave="cancelHold()"
-                         ontouchstart="startHold('${m.id}')" ontouchend="cancelHold()" ontouchmove="cancelHold()"
-                         oncontextmenu="event.preventDefault(); state.holdMenuMsgId='${m.id}'; render();"
-                         class="msg-card relative flex gap-2.5 p-2 rounded-xl hover:bg-zinc-50 dark:hover:bg-white/[0.03] transition ${m.pinned ? 'border-l-2 border-amber-400 bg-amber-500/[0.04]' : ''}">
-                      ${avatarHtml(senderUser, "w-8 h-8", "text-[11px]")}
-                      <div class="flex-1 min-w-0 space-y-1">
-                        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span class="text-xs font-semibold">${escapeHtml(m.sender)}</span>
-                          <span class="text-[10px] font-mono text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span>
-                          ${m.edited ? `<span class="text-[9px] text-zinc-500">(edited)</span>` : ""}
-                          ${m.pinned ? `<span class="text-[9px] text-amber-400">📌 pinned</span>` : ""}
-                        </div>
-
-                        ${m.replyTo ? `<div onclick="jumpToMessage('${m.replyTo.id}')" class="cursor-pointer pl-2 border-l-2 border-zinc-400 text-[11px] text-zinc-400 truncate max-w-full">↩ <strong>${escapeHtml(m.replyTo.sender)}:</strong> ${escapeHtml(m.replyTo.text)}</div>` : ""}
-
-                        ${isEditing ? `
-                          <form onsubmit="saveEditMessage(event, '${m.id}')" onclick="event.stopPropagation()" class="flex gap-1.5 pt-1">
-                            <input id="edit-msg-input" value="${escapeHtml(m.text)}" class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg bg-black/40 hairline outline-none" />
-                            <button type="submit" class="px-2.5 py-1 rounded-lg btn-silver text-[10px] font-semibold">Save</button>
-                            <button type="button" onclick="state.editingMsgId=null; render();" class="px-2 py-1 rounded-lg hairline text-[10px]">Cancel</button>
-                          </form>` :
-                          m.poll ? `
-                            <div class="bg-zinc-100 dark:bg-black/40 hairline rounded-xl p-3 space-y-2 max-w-sm mt-1">
-                              <p class="text-xs font-semibold">📊 ${escapeHtml(m.poll.question)}</p>
-                              ${(() => {
-                                const totalVotes = m.poll.options.reduce((s, o) => s + (o.votes?.length || 0), 0);
-                                return m.poll.options.map((opt, idx) => {
-                                  const v = opt.votes?.length || 0;
-                                  const pct = totalVotes ? Math.round((v / totalVotes) * 100) : 0;
-                                  const voted = opt.votes?.includes(myKey);
-                                  return `<button onclick="event.stopPropagation(); votePoll('${m.id}', ${idx})" class="w-full text-left p-2 rounded-lg hairline relative overflow-hidden ${voted ? 'border-emerald-500' : ''}">
-                                    <div class="absolute inset-y-0 left-0 bg-emerald-500/20" style="width:${pct}%"></div>
-                                    <div class="relative flex justify-between text-[11px] gap-2"><span class="truncate">${escapeHtml(opt.label)}</span><span class="font-mono shrink-0">${v} (${pct}%)</span></div>
-                                  </button>`;
-                                }).join("");
-                              })()}
-                            </div>` : `<p class="text-xs text-zinc-700 dark:text-zinc-200 whitespace-pre-wrap break-words">${escapeHtml(m.text)}</p>`
-                        }
-
-                        <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                          ${Object.entries(reactions).map(([em, list]) => {
-                            const mine = Array.isArray(list) && list.includes(myKey);
-                            return `<button onclick="event.stopPropagation(); toggleReaction('${m.id}','${escapeHtml(em)}')" class="px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 hairline ${mine ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-zinc-100 dark:bg-white/[0.06]'}"><span>${escapeHtml(em)}</span><span class="font-mono text-[10px]">${list.length}</span></button>`;
-                          }).join("")}
-                          <button onclick="event.stopPropagation(); ackMessage('${m.id}')" title="Read by: ${escapeHtml(seen.join(', ') || 'none')}" class="text-[10px] font-mono px-1.5 py-0.5 rounded hairline ${alreadySeen ? 'bg-white/15 text-white' : 'text-zinc-500 hover:text-zinc-200'}">${alreadySeen ? "✓ Seen" : "✓ Got it"} (${seen.length})</button>
-                          <button onclick="event.stopPropagation(); state.holdMenuMsgId='${m.id}'; render();" class="text-[10px] font-mono px-1.5 py-0.5 rounded hairline text-zinc-500 hover:text-zinc-200" title="React / Actions">☺+</button>
-                        </div>
-
-                        ${showHold ? `
-                          <div onclick="event.stopPropagation()" class="z-30 mt-1 p-1.5 rounded-2xl bg-zinc-900/95 border border-white/15 shadow-2xl glass inline-flex flex-col gap-1.5 max-w-full">
-                            <div class="flex flex-wrap items-center gap-1 px-1">
-                              ${QUICK_REACTIONS.map(em => `<button onclick="toggleReaction('${m.id}','${em}')" class="w-8 h-8 rounded-full hover:bg-white/15 text-base flex items-center justify-center">${em}</button>`).join("")}
-                              <button onclick="promptCustomReaction('${m.id}')" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold flex items-center justify-center">+</button>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-1 pt-1 border-t border-white/10 text-[10px] font-mono">
-                              <button onclick="setReply('${m.id}')" class="px-2 py-1 rounded-lg hover:bg-white/10">↩ Reply</button>
-                              <button onclick="copyMessageText('${m.id}')" class="px-2 py-1 rounded-lg hover:bg-white/10">Copy</button>
-                              ${canApprove() ? `<button onclick="togglePinMessage('${m.id}')" class="px-2 py-1 rounded-lg hover:bg-white/10">${m.pinned ? "Unpin" : "📌 Pin"}</button>` : ""}
-                              ${isMine ? `<button onclick="startEditMessage('${m.id}')" class="px-2 py-1 rounded-lg hover:bg-white/10">Edit</button>` : ""}
-                              ${isMine ? `<button onclick="deleteMessage('${m.id}')" class="px-2 py-1 rounded-lg text-red-400 hover:bg-red-500/10">Delete</button>` : ""}
-                            </div>
-                          </div>` : ""}
-                      </div>
-                    </div>`;
-                }).join("")}
-              </div>
-
-              ${state.replyTo ? `
-                <div class="px-3 sm:px-4 py-1.5 bg-zinc-100 dark:bg-black/40 border-t border-white/10 flex items-center justify-between text-[11px] shrink-0">
-                  <span class="truncate text-zinc-400">Replying to <strong class="text-zinc-200">${escapeHtml(state.replyTo.sender)}</strong>: ${escapeHtml(state.replyTo.text)}</span>
-                  <button onclick="state.replyTo=null; render();" class="ml-2 text-zinc-400 hover:text-white shrink-0">✕</button>
-                </div>` : ""}
-
-              <form onsubmit="handleSendMessage(event)" class="p-2.5 sm:p-3 border-t border-black/10 dark:border-white/[0.08] flex gap-2 shrink-0">
-                <input id="chat-input" ${!canPost ? `disabled placeholder='${isAnnounce ? "Announcements (Admins/Owner only)" : "Locked (read-only)"}'` : `placeholder='Message #${escapeHtml(state.channel)} or /task, /poll...'`} class="flex-1 min-w-0 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-                <button type="submit" ${!canPost ? "disabled" : ""} class="px-3.5 sm:px-4 py-2 rounded-lg btn-silver text-xs font-semibold shrink-0 disabled:opacity-40">Send</button>
-              </form>
-            </div>
-
-            <!-- Right-Hand Member List (Desktop + Mobile Toggle) -->
-            <div class="${state.mobileChatPane==='members'?'flex':'hidden'} ${state.showMembers?'lg:flex':'lg:hidden'} flex-col w-full md:w-52 shrink-0 bg-white dark:bg-graphite hairline rounded-xl p-3 space-y-4 overflow-y-auto">
-              ${renderMemberListHtml() || `<p class="text-[11px] text-zinc-500 text-center py-4">No members yet</p>`}
-            </div>
-          </div>
-        </div>`;
-    }
-
-    function renderHandover() {
-      const logs = state.messages.filter(m => m.channel === "handover").slice().reverse();
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <form onsubmit="handleHandover(event)" class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 space-y-3 h-fit">
-            <h3 class="text-sm font-semibold">Submit Shift Handover</h3>
-            <textarea id="ho-done" required rows="3" placeholder="Completed today..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
-            <textarea id="ho-pending" required rows="2" placeholder="Still in progress..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
-            <input id="ho-blockers" placeholder="Blockers (optional)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-            <button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Post Handover Log</button>
-          </form>
-          <div class="lg:col-span-2 space-y-3">
-            ${logs.length === 0 ? `<div class="bg-white dark:bg-graphite hairline rounded-xl p-10 text-center text-xs text-zinc-500">No handovers logged yet.</div>` : ""}
-            ${logs.map(m => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-1.5"><div class="flex justify-between gap-2 text-xs"><span class="font-semibold">${escapeHtml(m.sender)}</span><span class="font-mono text-[10px] text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleString() : ""}</span></div><pre class="text-xs text-zinc-300 font-sans whitespace-pre-wrap break-words">${escapeHtml(m.text)}</pre></div>`).join("")}
-          </div>
-        </div>`;
-    }
-
-    function renderLibrary() {
-      const q = state.search.toLowerCase();
-      const items = state.library.filter(f => !q || String(f.title||"").toLowerCase().includes(q) || String(f.errorCode||"").toLowerCase().includes(q) || String(f.tag||"").toLowerCase().includes(q));
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div class="lg:col-span-2 space-y-3">
-            ${items.length === 0 ? `<div class="bg-white dark:bg-graphite hairline rounded-xl p-10 text-center text-xs text-zinc-500">No fixes published yet.</div>` : ""}
-            ${items.map(f => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2"><div class="flex justify-between gap-2"><span class="text-sm font-semibold break-words">${escapeHtml(f.title)}</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 shrink-0">${escapeHtml(f.tag || "BUG")}</span></div>${f.errorCode ? `<p class="text-[11px] font-mono text-zinc-500">Code: ${escapeHtml(f.errorCode)}</p>` : ""}${f.rootCause ? `<p class="text-xs text-zinc-400"><strong>Root Cause:</strong> ${escapeHtml(f.rootCause)}</p>` : ""}${f.steps ? `<pre class="text-[11px] font-mono bg-black/40 p-3 rounded-lg whitespace-pre-wrap break-words">${escapeHtml(f.steps)}</pre>` : ""}</div>`).join("")}
-          </div>
-          <form onsubmit="handleAddLibraryFix(event)" class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-3 h-fit">
-            <h3 class="text-xs font-semibold">Publish Fix Guide</h3>
-            <input id="lib-title" required placeholder="Issue title..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
-            <div class="grid grid-cols-2 gap-2"><input id="lib-tag" placeholder="Tag" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="lib-code" placeholder="Error code" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /></div>
-            <input id="lib-cause" placeholder="Root cause" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
-            <textarea id="lib-steps" rows="4" placeholder="Steps..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none"></textarea>
-            <input id="lib-photo" placeholder="Optional photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
-            <button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Save to Library</button>
-          </form>
-        </div>`;
-    }
-
-    function renderGroups() {
-      return `
-        <div class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-xs text-zinc-500">Permanent team groups for <code class="font-mono text-zinc-200">@mentions</code>.</p><button onclick="state.showCreateGroup=true; render();" class="px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold">+ New Group</button></div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            ${state.groups.length === 0 ? `<div class="col-span-full text-xs text-zinc-500 text-center py-10">No groups created yet.</div>` : ""}
-            ${state.groups.map(g => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2"><div class="flex justify-between gap-2"><span class="text-sm font-semibold truncate">${escapeHtml(g.name)}</span><span class="text-[11px] font-mono text-zinc-300 shrink-0">@${escapeHtml(g.handle)}</span></div><div class="flex flex-wrap gap-1.5 pt-1">${(g.membersJson || []).map(m => `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06]">@${escapeHtml(m)}</span>`).join("")}</div></div>`).join("")}
-          </div>
-        </div>`;
-    }
-
-    function renderActivity() {
-      return `<div class="max-w-2xl bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 divide-y divide-white/[0.06]">${state.activity.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-8">No activity yet.</p>` : ""}${state.activity.slice(0,50).map(a => `<div class="py-2.5 flex justify-between gap-3 text-xs"><span class="break-words"><strong>${escapeHtml(a.actor)}</strong> <span class="text-zinc-500">${escapeHtml(a.text)}</span></span><span class="text-[10px] font-mono text-zinc-500 shrink-0">${a.createdAt ? new Date(a.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span></div>`).join("")}</div>`;
-    }
-
-    function renderReports() {
-      const total = state.tasks.length, done = state.tasks.filter(t => t.status === "done").length, review = state.tasks.filter(t => t.status === "review").length;
-      const days = [];
-      for (let i = 13; i >= 0; i--) {
-        const d = new Date(Date.now() - i * 86400000);
-        const key = d.toISOString().slice(0, 10);
-        days.push({ label: d.toLocaleDateString([], { weekday: 'narrow' }), date: key, count: state.tasks.filter(t => String(t.createdAt||"").slice(0,10) === key).length });
-      }
-      const maxC = Math.max(1, ...days.map(d => d.count));
-      return `
-        <div class="space-y-4">
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${[["Total Tasks",total],["Open",total-done],["In Review",review],["Completed",done]].map(([k,v]) => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4"><p class="text-[11px] text-zinc-500">${k}</p><p class="text-2xl font-semibold font-mono tabular mt-1 text-metallic">${v}</p></div>`).join("")}</div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 space-y-3">
-            <div class="flex justify-between gap-2"><h3 class="text-sm font-semibold">Live Activity Heatmap (14 Days)</h3><span class="text-[10px] font-mono text-zinc-500">Tasks / day</span></div>
-            <div class="grid gap-1 items-end h-28 pt-2" style="grid-template-columns:repeat(14,minmax(0,1fr))">
-              ${days.map(d => `<div title="${d.date}: ${d.count} task(s)" class="flex flex-col items-center gap-1 h-full justify-end"><div class="w-full rounded-sm ${d.count===0?'bg-zinc-800':d.count>=maxC*0.7?'bg-emerald-400':d.count>=maxC*0.4?'bg-zinc-400':'bg-zinc-600'}" style="height:${d.count===0?8:Math.max(10,Math.round((d.count/maxC)*100))}%"></div><span class="text-[9px] font-mono text-zinc-500">${d.label}</span></div>`).join("")}
-            </div>
-          </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-            <div><h3 class="text-sm font-semibold">Exports & Backups</h3><p class="text-xs text-zinc-500">Google Sheet silent backup active${state.lastBackup ? ` (last: ${state.lastBackup})` : ""}.</p></div>
-            <div class="flex gap-2"><button onclick="exportCSV()" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Export CSV</button><button onclick="exportJSONBackup()" class="px-4 py-2 rounded-lg hairline text-xs font-semibold">JSON Backup</button></div>
-          </div>
-        </div>`;
-    }
-
-    function renderOwnerHQ() {
-      return `
-        <div class="max-w-3xl space-y-4">
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold flex items-center gap-2"><i data-lucide="crown" class="w-4 h-4"></i> Owner Command Center</h3>
-              <div class="flex flex-wrap gap-2">
-                <button onclick="runSilentBackup(true)" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold hairline hover:bg-white/10">Backup to Sheet Now</button>
-                <button onclick="exitOwnerMode()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 border border-red-500/25">Turn Off Owner Mode</button>
-              </div>
-            </div>
-            <form onsubmit="handleBroadcast(event)" class="flex flex-col sm:flex-row gap-2"><input id="owner-broadcast-text" placeholder="Global broadcast to #announcements & channels..." class="flex-1 min-w-0 px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold shrink-0">Broadcast</button></form>
-            <form onsubmit="savePinnedNotice(event)" class="flex flex-col sm:flex-row gap-2"><input id="pin-input" value="${escapeHtml(state.pinnedNotice)}" placeholder="Pinned top announcement banner..." class="flex-1 min-w-0 px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="px-4 py-2 rounded-lg hairline text-xs font-semibold shrink-0">Set Banner</button></form>
-          </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 space-y-3">
-            <div class="flex justify-between gap-2"><h4 class="text-xs font-semibold">Team & Roles (${state.users.length})</h4><button onclick="exportJSONBackup()" class="text-[10px] font-mono px-2.5 py-1 rounded hairline">JSON Backup</button></div>
-            <div class="divide-y divide-white/[0.06]">
-              ${state.users.map(u => {
-                const liveStatus = (state.user && (u.id === state.user.id || u.email === state.user.email)) ? (state.user.status || u.status || "online") : (u.status || "online");
-                const sm = STATUS_META[liveStatus] || STATUS_META.online;
-                return `<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex items-center gap-2 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0 ${sm.dot}"></span><strong class="truncate">${escapeHtml(u.name)}</strong><span class="font-mono text-zinc-500 truncate">@${escapeHtml(u.handle)}</span></div><select onchange="changeUserRole('${u.id}', this.value)" class="px-2 py-1 text-[11px] font-mono rounded-lg bg-black/40 hairline">${["member","admin","owner"].map(r => `<option value="${r}" ${u.role===r?'selected':''}>${r.toUpperCase()}</option>`).join("")}</select></div>`;
-              }).join("")}
-            </div>
-          </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 sm:p-5 space-y-2">
-            <h4 class="text-xs font-semibold">Channel Locks (Read-Only Toggle)</h4>
-            <div class="flex flex-wrap gap-2">${state.channels.map(ch => { const l = state.lockedChannels.includes(ch); return `<button onclick="toggleChannelLock('${ch}')" class="px-3 py-1.5 rounded-lg text-xs font-mono ${l ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'hairline text-zinc-400'}">${l ? "🔒" : "#"} ${ch}</button>`; }).join("")}</div>
-          </div>
-        </div>`;
-    }
-
-    function renderModals() {
-      let html = "";
-      if (state.selectedTaskId) {
-        const t = state.tasks.find(x => x.id === state.selectedTaskId);
-        if (t) {
-          const shareText = encodeURIComponent(`[${t.code}] ${t.title} — ${String(t.status||"").toUpperCase()} (${t.assignee || "Unassigned"})`);
-          html += `<div onclick="state.selectedTaskId=null; render();" class="fixed inset-0 bg-black/50 glass flex justify-end z-40"><div onclick="event.stopPropagation()" class="w-full max-w-md h-full bg-white dark:bg-graphite border-l border-white/10 p-5 sm:p-6 overflow-y-auto space-y-5"><div class="flex justify-between gap-2"><span class="text-xs font-mono text-zinc-500">${escapeHtml(t.code)}</span><div class="flex gap-2"><a href="https://wa.me/?text=${shareText}" target="_blank" class="px-2 py-1 rounded hairline text-[10px] font-mono">WA</a><a href="mailto:?subject=${encodeURIComponent((t.code||'')+': '+(t.title||''))}&body=${shareText}" class="px-2 py-1 rounded hairline text-[10px] font-mono">Mail</a><button onclick="handleDeleteTask('${t.id}')" class="text-red-400 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button onclick="state.selectedTaskId=null; render();" class="text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button></div></div><div><h2 class="text-base font-semibold break-words">${escapeHtml(t.title)}</h2><p class="text-xs text-zinc-500 mt-1 whitespace-pre-wrap break-words">${escapeHtml(t.description || "No description.")}</p></div><div class="grid grid-cols-4 gap-1.5">${[["unread","To Do"],["pending","Active"],["review","Review"],["done","Done"]].map(([st,lbl]) => `<button onclick="moveTaskStatus('${t.id}','${st}')" class="py-1.5 rounded-lg text-[10px] font-semibold hairline ${t.status===st?'btn-silver':'text-zinc-500'}">${lbl}</button>`).join("")}</div><div class="space-y-2 pt-3 border-t border-white/10"><p class="text-xs font-semibold">${t.photoRequired ? "Photo Proof Required" : "Completion Proof"}</p><input id="drawer-after-photo" value="${escapeHtml(t.afterPhoto||"")}" placeholder="After photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><textarea id="drawer-proof-note" rows="3" placeholder="How was it fixed?" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none">${escapeHtml(t.proofNote||"")}</textarea><button onclick="saveTaskProof('${t.id}')" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">${canApprove() ? "Save Proof & Approve Done" : "Save Proof & Submit for Review"}</button></div></div></div>`;
-        }
-      }
-      if (state.showCreateTask) {
-        html += `<div onclick="state.showCreateTask=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-3 z-40"><form onsubmit="handleCreateTask(event)" onclick="event.stopPropagation()" class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white dark:bg-graphite hairline rounded-2xl p-5 sm:p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">New Task / Bug</h3><button type="button" onclick="state.showCreateTask=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="flex flex-wrap gap-1.5 text-[10px]"><button type="button" onclick="applyTemplate('bug')" class="px-2 py-1 rounded hairline">Bug Template</button><button type="button" onclick="applyTemplate('client')" class="px-2 py-1 rounded hairline">Client Template</button><button type="button" onclick="applyTemplate('routine')" class="px-2 py-1 rounded hairline">Daily Check</button></div><input id="t-title" required placeholder="Task title..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><textarea id="t-desc" rows="3" placeholder="Details..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none"></textarea><input id="t-assignee" placeholder="Assignee name" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><select id="t-priority" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="low">Low</option></select><select id="t-tag" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline"><option>BUG</option><option>UI</option><option>API</option><option>OPS</option></select><input id="t-due" type="date" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline" /></div><input id="t-before" placeholder="Optional Before Photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><label class="flex items-center gap-2 text-xs text-zinc-400"><input id="t-photoreq" type="checkbox" class="accent-zinc-300" /> Require After Photo proof</label><button type="submit" class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">Create Task</button></form></div>`;
-      }
-      if (state.showCreateGroup) {
-        html += `<div onclick="state.showCreateGroup=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-3 z-40"><form onsubmit="handleCreateGroup(event)" onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-5 sm:p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">Create Group</h3><button type="button" onclick="state.showCreateGroup=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><input id="g-name" required placeholder="Display Name" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="g-handle" required placeholder="Handle (e.g. devs)" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="g-members" placeholder="Handles comma-separated" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Create Group</button></form></div>`;
-      }
-      if (state.showProfile) {
-        const p = state.showProfile;
-        const isMe = !p.id || p.id === state.user.id;
-        const sm = STATUS_META[p.status || "online"] || STATUS_META.online;
-        html += `
-          <div onclick="state.showProfile=null; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-3 z-40">
-            <form onsubmit="${isMe ? 'saveMyProfile(event)' : 'event.preventDefault(); state.showProfile=null; render();'}" onclick="event.stopPropagation()" class="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-white dark:bg-graphite hairline rounded-2xl p-5 sm:p-6 space-y-3.5">
-              <div class="flex items-center justify-between"><h3 class="text-sm font-semibold">${isMe ? "Edit Profile" : "Member Profile"}</h3><button type="button" onclick="state.showProfile=null; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
-              <div class="flex items-center gap-3">
-                <div class="relative w-14 h-14 shrink-0">
-                  <div id="prof-avatar-preview" class="w-14 h-14 rounded-full bg-zinc-950 text-zinc-100 flex items-center justify-center text-lg font-bold overflow-hidden border border-white/15">
-                    ${p.photoURL ? `<img src="${escapeHtml(p.photoURL)}" class="w-full h-full object-cover" />` : escapeHtml((p.name || "U")[0].toUpperCase())}
-                  </div>
-                  <span class="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-graphite ${sm.dot}"></span>
-                </div>
-                ${isMe ? `<div class="flex-1 min-w-0 space-y-1.5"><label class="inline-block px-3 py-1.5 rounded-lg hairline text-[11px] font-medium cursor-pointer hover:bg-white/10">Upload Photo<input type="file" accept="image/*" onchange="handleAvatarUpload(this)" class="hidden" /></label><input id="prof-avatar" value="${escapeHtml(p.photoURL || "")}" placeholder="Or paste image URL..." class="w-full px-2.5 py-1 text-[10px] rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" /></div>` : `<div class="min-w-0"><p class="text-sm font-semibold truncate">${escapeHtml(p.name)}</p><p class="text-xs font-mono text-zinc-400 truncate">@${escapeHtml(p.handle||"user")} · ${sm.label}</p></div>`}
-              </div>
-              ${isMe ? `
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><label class="text-[10px] font-mono uppercase text-zinc-500">Display Name</label><input id="prof-name" required value="${escapeHtml(p.name || "")}" class="w-full mt-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" /></div>
-                  <div><label class="text-[10px] font-mono uppercase text-zinc-500">@Handle</label><input id="prof-handle" value="${escapeHtml(p.handle || "")}" class="w-full mt-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" /></div>
-                </div>
-                <div><label class="text-[10px] font-mono uppercase text-zinc-500">Role / Title</label><input id="prof-title" value="${escapeHtml(p.title || "")}" placeholder="e.g. Developer, Designer, Ops Lead" class="w-full mt-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" /></div>
-                <div><label class="text-[10px] font-mono uppercase text-zinc-500">Status Note / Bio</label><input id="prof-bio" value="${escapeHtml(p.bio || "")}" placeholder="e.g. Working on API fixes" class="w-full mt-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" /></div>
-                <div><label class="text-[10px] font-mono uppercase text-zinc-500">Availability</label><select id="prof-status" class="w-full mt-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none">${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${(state.user.status || "online") === k ? "selected" : ""}>${v.label}</option>`).join("")}</select></div>
-                <button type="submit" class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">Save Profile</button>
-              ` : `
-                <div class="space-y-2 text-xs border-t border-white/10 pt-3">
-                  ${p.title ? `<p><strong class="text-zinc-400">Title:</strong> ${escapeHtml(p.title)}</p>` : ""}
-                  ${p.bio ? `<p><strong class="text-zinc-400">Status Note:</strong> ${escapeHtml(p.bio)}</p>` : ""}
-                  <p><strong class="text-zinc-400">Role:</strong> <span class="font-mono uppercase">${escapeHtml(p.role || "member")}</span></p>
-                </div>
-              `}
-            </form>
-          </div>`;
-      }
-      if (state.showShortcuts) {
-        html += `<div onclick="state.showShortcuts=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-3 z-50"><div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">Keyboard Shortcuts</h3><button onclick="state.showShortcuts=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="space-y-2 text-xs">${[["Ctrl + K","Global search"],["C","New task"],["F","Focus Mode"],["Hold msg","Reactions & menu"],["?","Shortcuts sheet"],["Esc","Close modal"]].map(([k,d]) => `<div class="flex justify-between py-1 border-b border-white/[0.06]"><span class="text-zinc-400">${d}</span><kbd class="px-2 py-0.5 rounded hairline font-mono text-[10px]">${k}</kbd></div>`).join("")}</div></div></div>`;
-      }
-      if (state.showCmd) {
-        const q = state.cmdQuery.toLowerCase();
-        const hits = q ? state.tasks.filter(t => String(t.title||"").toLowerCase().includes(q) || String(t.code||"").toLowerCase().includes(q)).slice(0,5) : [];
-        html += `<div onclick="state.showCmd=false; render();" class="fixed inset-0 bg-black/50 glass flex items-start justify-center pt-16 sm:pt-20 p-3 z-50"><div onclick="event.stopPropagation()" class="w-full max-w-md bg-white dark:bg-graphite hairline rounded-xl overflow-hidden shadow-2xl"><input id="cmd-input" value="${escapeHtml(state.cmdQuery)}" oninput="state.cmdQuery=this.value; render(); setTimeout(()=>{const el=document.getElementById('cmd-input');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);" placeholder="Search tasks or run command..." class="w-full px-4 py-3 text-xs bg-transparent border-b border-white/10 outline-none" /><div class="p-2 space-y-1 text-xs max-h-72 overflow-y-auto">${hits.map(t => `<button onclick="state.showCmd=false; state.selectedTaskId='${t.id}'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06] flex justify-between gap-2"><span class="truncate">${escapeHtml(t.title)}</span><span class="font-mono text-[10px] text-zinc-500 shrink-0">${escapeHtml(t.code)}</span></button>`).join("")}<button onclick="state.showCmd=false; state.showCreateTask=true; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">+ Create New Task</button><button onclick="state.showCmd=false; state.focusMode=!state.focusMode; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Toggle Focus Mode</button><button onclick="state.showCmd=false; state.view='reports'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Live Activity Heatmap</button><button onclick="state.showCmd=false; runSilentBackup(true);" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Backup to Google Sheet Now</button></div></div></div>`;
-      }
-      if (state.toast) {
-        html += `<div class="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg text-xs font-medium shadow-xl max-w-[90vw] ${state.toast.isErr ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-950 border border-white/20'}">${escapeHtml(state.toast.msg)}</div>`;
-      }
-      return html;
-    }
-
-    function render() {
-      const root = document.getElementById("root");
-      if (state.unverifiedEmail) { root.innerHTML = renderVerifyScreen() + renderModals(); lucide.createIcons(); return; }
-      if (!state.user) { root.innerHTML = renderAuth() + renderModals(); lucide.createIcons(); return; }
-
-      const views = {
-        board: renderBoard, list: () => renderList(false), archive: () => renderList(true),
-        chat: renderChat, handover: renderHandover, library: renderLibrary,
-        groups: renderGroups, activity: renderActivity, reports: renderReports, owner: renderOwnerHQ,
-      };
-      const titleMap = {
-        board: "Board", list: "List View", archive: "Archive", chat: "Team Chat",
-        handover: "Handover Log", library: "Fix Library", groups: "Groups",
-        activity: "Activity Feed", reports: "Reports", owner: "Owner HQ"
-      };
-
-      root.innerHTML = `
-        <div class="flex h-full w-full overflow-hidden min-w-0">
-          ${renderSidebar()}
-          <main class="flex-1 flex flex-col overflow-hidden min-w-0">
-            ${state.pinnedNotice ? `<div class="px-4 sm:px-5 py-1.5 bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-medium flex justify-between gap-2 border-b border-white/10 shrink-0"><span class="truncate">📌 ${escapeHtml(state.pinnedNotice)}</span><button onclick="state.pinnedNotice=''; render();" class="shrink-0">✕</button></div>` : ""}
-            <header class="h-14 px-3 sm:px-5 border-b border-black/10 dark:border-white/[0.08] bg-white dark:bg-graphite flex items-center justify-between gap-2 shrink-0 min-w-0">
-              <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                <button onclick="state.mobileMenuOpen=true; render();" class="md:hidden p-1.5 -ml-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"><i data-lucide="menu" class="w-5 h-5"></i></button>
-                <h1 class="text-sm font-semibold tracking-tight text-metallic truncate">${titleMap[state.view] || "PulseOps"}</h1>
-                <span class="hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 shrink-0">${escapeHtml(state.syncStatus)}</span>
-              </div>
-              <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                ${["board","list","archive","library"].includes(state.view) ? `<input value="${escapeHtml(state.search)}" oninput="state.search=this.value; render();" placeholder="Search..." class="hidden sm:block w-40 md:w-44 px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none" />` : ""}
-                <select onchange="changeMyStatus(this.value)" class="hidden sm:block px-2 py-1.5 text-[10px] font-mono rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none">${Object.entries(STATUS_META).map(([k,v]) => `<option value="${k}" ${(state.user.status||'online')===k?'selected':''}>${v.label}</option>`).join("")}</select>
-                <button onclick="state.showCmd=true; state.cmdQuery=''; render(); setTimeout(()=>document.getElementById('cmd-input')?.focus(),20);" class="p-1.5 sm:px-2.5 sm:py-1.5 text-[10px] font-mono rounded-lg hairline text-zinc-500" title="Search"><i data-lucide="search" class="w-3.5 h-3.5 sm:hidden"></i><span class="hidden sm:inline">Ctrl+K</span></button>
-                <button onclick="state.showCreateTask=true; render();" class="px-2.5 sm:px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold whitespace-nowrap">+ New</button>
-              </div>
-            </header>
-            <section class="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 pb-20 min-w-0">${(views[state.view] || renderBoard)()}</section>
-          </main>
-        </div>
-        ${renderBulkBar()}
-        ${renderModals()}`;
-      lucide.createIcons();
-    }
-
-    render();
-    if (state.user) startRealtimeSync();
-  </script>
-</body>
-</html>
+              ${tasks.map(t => `<tr onclick="state.selectedTaskId='${t.id}'; render();" class="hover:bg-zinc-50 dark:hover:bg-white/[0.03] cursor-pointer"><td class="py-3 px-4" onclick="toggleSelect('${t.id}', event)"><input type="checkbox" ${state.selectedIds.has(t.id) ? "checked" : ""} class="accent-zinc-200" /></td><td class="py-3 px-4 font-mono text
