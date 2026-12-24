@@ -204,7 +204,7 @@
       showShortcuts: false,
       showProfile: null,
       toast: null,
-      authMode: "login", // login | signup | reset
+      authMode: "login",
       authError: "",
       authSuccess: "",
       keyBuffer: "",
@@ -227,7 +227,7 @@
       state.toast = { msg, isErr };
       render();
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 2600);
+      window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 2800);
     }
 
     function toggleTheme() {
@@ -266,7 +266,11 @@
           saveCache();
           render();
           scheduleSilentBackup();
-        }, () => { state.syncStatus = "Offline"; render(); });
+        }, (err) => {
+          console.error("Firestore listener error on " + col + ":", err);
+          state.syncStatus = "Offline";
+          render();
+        });
         unsubs.push(u);
       };
       listen("users", "users");
@@ -282,10 +286,12 @@
       unsubs = [];
     }
 
-    // Firebase Auth Listener (Remember Login Forever + Email Verification Gate)
+    // Firebase Auth Listener (FIX: keeps listeners active for owner_root too!)
     auth.onAuthStateChanged(async (fbUser) => {
       if (!fbUser) {
-        if (!state.user || state.user.id !== "owner_root") {
+        if (state.user && state.user.id === "owner_root") {
+          startRealtimeSync();
+        } else {
           state.user = null;
           localStorage.removeItem(SESSION_KEY);
           stopRealtimeSync();
@@ -371,9 +377,9 @@
             db.collection("users").doc(state.user.id).set({ role: "owner", status: state.user.status || "online" }, { merge: true }).catch(() => {});
           } else {
             state.user = { id: "owner_root", name: "Owner", handle: "owner", email: "owner@pulseops.local", role: "owner", originalRole: "member", status: "online" };
-            startRealtimeSync();
           }
           localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+          startRealtimeSync();
           state.view = "owner";
           render();
           notify("Owner HQ unlocked");
@@ -425,7 +431,7 @@
     }
 
     // =========================================================================
-    // 3. AUTH & FIRESTORE ACTIONS
+    // 3. AUTH & FIRESTORE ACTIONS (With Visible Error Handling)
     // =========================================================================
     async function handleAuth(e) {
       e.preventDefault();
@@ -492,12 +498,14 @@
       state.user.status = newStatus;
       localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
       notify(`Status: ${STATUS_META[newStatus]?.label || newStatus}`);
-      db.collection("users").doc(state.user.id).set({ status: newStatus }, { merge: true }).catch(() => {});
+      db.collection("users").doc(state.user.id).set({ status: newStatus }, { merge: true })
+        .catch(err => notify("Status save failed: " + err.message, true));
       scheduleSilentBackup();
     }
 
     function changeUserRole(userId, newRole) {
-      db.collection("users").doc(userId).set({ role: newRole }, { merge: true }).catch(() => {});
+      db.collection("users").doc(userId).set({ role: newRole }, { merge: true })
+        .catch(err => notify("Role save failed: " + err.message, true));
       if (state.user && state.user.id === userId) {
         state.user.role = newRole;
         localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
@@ -534,8 +542,9 @@
       };
       state.showCreateTask = false;
       render();
-      db.collection("tasks").add(task).then(() => logActivity(`created ${code}: ${title}`));
-      notify(`${code} created`);
+      db.collection("tasks").add(task)
+        .then(() => { logActivity(`created ${code}: ${title}`); notify(`${code} created`); })
+        .catch(err => notify("Failed to save task: " + err.message, true));
     }
 
     function moveTaskStatus(taskId, newStatus) {
@@ -545,23 +554,26 @@
       if (newStatus === "done" && task.photoRequired && !task.afterPhoto) {
         state.selectedTaskId = taskId; notify("Paste an After Photo proof URL first.", true); render(); return;
       }
-      db.collection("tasks").doc(taskId).update({ status: newStatus });
-      notify(`${task.code} → ${newStatus.toUpperCase()}`);
+      db.collection("tasks").doc(taskId).update({ status: newStatus })
+        .then(() => notify(`${task.code} → ${newStatus.toUpperCase()}`))
+        .catch(err => notify("Update failed: " + err.message, true));
     }
 
     function saveTaskProof(taskId) {
       const afterPhoto = document.getElementById("drawer-after-photo").value.trim();
       const proofNote = document.getElementById("drawer-proof-note").value.trim();
       const targetStatus = canApprove() ? "done" : "review";
-      db.collection("tasks").doc(taskId).update({ afterPhoto, proofNote, status: targetStatus });
-      notify(targetStatus === "done" ? "Approved & closed" : "Proof saved — sent to Review");
+      db.collection("tasks").doc(taskId).update({ afterPhoto, proofNote, status: targetStatus })
+        .then(() => notify(targetStatus === "done" ? "Approved & closed" : "Proof saved — sent to Review"))
+        .catch(err => notify("Proof save failed: " + err.message, true));
     }
 
     function handleDeleteTask(taskId) {
       if (!confirm("Delete this task?")) return;
       state.selectedIds.delete(taskId); state.selectedTaskId = null;
-      db.collection("tasks").doc(taskId).delete();
-      notify("Task deleted");
+      db.collection("tasks").doc(taskId).delete()
+        .then(() => notify("Task deleted"))
+        .catch(err => notify("Delete failed: " + err.message, true));
     }
 
     function toggleSelect(id, e) {
@@ -582,21 +594,25 @@
       const ids = Array.from(state.selectedIds);
       if (!ids.length) return;
       if (newStatus === "done" && !canApprove()) { notify("Only Admins/Owner can approve to Done.", true); return; }
-      const batch = db.batch();
-      ids.forEach(id => batch.update(db.collection("tasks").doc(id), { status: newStatus }));
-      state.selectedIds.clear(); render();
-      await batch.commit();
-      notify(`${ids.length} tasks → ${newStatus.toUpperCase()}`);
+      try {
+        const batch = db.batch();
+        ids.forEach(id => batch.update(db.collection("tasks").doc(id), { status: newStatus }));
+        state.selectedIds.clear(); render();
+        await batch.commit();
+        notify(`${ids.length} tasks → ${newStatus.toUpperCase()}`);
+      } catch (err) { notify("Bulk move failed: " + err.message, true); }
     }
 
     async function bulkDelete() {
       const ids = Array.from(state.selectedIds);
       if (!ids.length || !confirm(`Delete ${ids.length} selected task(s)?`)) return;
-      const batch = db.batch();
-      ids.forEach(id => batch.delete(db.collection("tasks").doc(id)));
-      state.selectedIds.clear(); render();
-      await batch.commit();
-      notify(`Deleted ${ids.length} tasks`);
+      try {
+        const batch = db.batch();
+        ids.forEach(id => batch.delete(db.collection("tasks").doc(id)));
+        state.selectedIds.clear(); render();
+        await batch.commit();
+        notify(`Deleted ${ids.length} tasks`);
+      } catch (err) { notify("Bulk delete failed: " + err.message, true); }
     }
 
     function handleSendMessage(e) {
@@ -613,7 +629,7 @@
       db.collection("messages").add({
         channel: state.channel, sender: state.user.name, senderHandle: handle, text,
         mentionsJson: Array.from(resolved), seenByJson: [handle], createdAt: new Date().toISOString()
-      });
+      }).catch(err => notify("Send failed: " + err.message, true));
     }
 
     function handleHandover(e) {
@@ -626,16 +642,17 @@
         channel: "handover", sender: state.user.name, senderHandle: handle,
         text: `[HANDOVER]\n• Done: ${done}\n• Pending: ${pending}\n• Blockers: ${blockers}`,
         mentionsJson: [], seenByJson: [handle], createdAt: new Date().toISOString()
-      });
-      document.getElementById("ho-done").value = ""; document.getElementById("ho-pending").value = ""; document.getElementById("ho-blockers").value = "";
-      notify("Shift handover posted");
+      }).then(() => {
+        document.getElementById("ho-done").value = ""; document.getElementById("ho-pending").value = ""; document.getElementById("ho-blockers").value = "";
+        notify("Shift handover posted");
+      }).catch(err => notify("Handover failed: " + err.message, true));
     }
 
     function ackMessage(msgId) {
       const handle = (state.user.handle || state.user.name || "").toLowerCase();
       db.collection("messages").doc(msgId).update({
         seenByJson: firebase.firestore.FieldValue.arrayUnion(handle)
-      });
+      }).catch(err => notify("Ack failed: " + err.message, true));
     }
 
     function handleCreateGroup(e) {
@@ -645,8 +662,9 @@
       const membersRaw = document.getElementById("g-members").value.trim();
       const members = membersRaw ? membersRaw.split(",").map(s => s.trim().replace(/^@/, "")).filter(Boolean) : [state.user.handle];
       state.showCreateGroup = false; render();
-      db.collection("groups").add({ name, handle, membersJson: members, createdAt: new Date().toISOString() });
-      notify(`Group @${handle} created`);
+      db.collection("groups").add({ name, handle, membersJson: members, createdAt: new Date().toISOString() })
+        .then(() => notify(`Group @${handle} created`))
+        .catch(err => notify("Group save failed: " + err.message, true));
     }
 
     function handleAddLibraryFix(e) {
@@ -660,8 +678,8 @@
         steps: document.getElementById("lib-steps").value.trim(),
         photoUrl: document.getElementById("lib-photo").value.trim(),
         author: state.user.name, createdAt: new Date().toISOString(),
-      });
-      notify("Published to Fix Library");
+      }).then(() => notify("Published to Fix Library"))
+        .catch(err => notify("Library save failed: " + err.message, true));
     }
 
     function handleBroadcast(e) {
@@ -1103,7 +1121,9 @@
       lucide.createIcons();
     }
 
+    // Boot & immediately attach real-time listeners if session exists
     render();
+    if (state.user) startRealtimeSync();
   </script>
 </body>
 </html>
