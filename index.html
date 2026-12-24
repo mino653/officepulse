@@ -3,9 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OfficePulse — Team Operations</title>
+  <title>PulseOps — Team Operations</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Firebase Compat SDKs (Fast, single-file ready) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script>
@@ -17,13 +21,7 @@
             sans: ['Inter', 'system-ui', 'sans-serif'],
             mono: ['JetBrains Mono', 'monospace'],
           },
-          colors: {
-            obsidian: '#09090B',
-            graphite: '#111114',
-            silver: '#C0C4CC',
-            silverLight: '#E4E7EC',
-            silverDim: '#71717A',
-          }
+          colors: { obsidian: '#09090B', graphite: '#111114', silver: '#C0C4CC' }
         }
       }
     };
@@ -32,33 +30,20 @@
     * { box-sizing: border-box; }
     body { margin: 0; font-family: 'Inter', system-ui, sans-serif; }
     .tabular { font-variant-numeric: tabular-nums; }
-    .glass {
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-    }
-    .hairline { border: 1px solid rgba(255,255,255,0.09); }
-    html:not(.dark) .hairline { border: 1px solid rgba(0,0,0,0.10); }
-    .inner-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
-    html:not(.dark) .inner-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,0.85); }
+    .glass { backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+    .hairline { border: 1px solid rgba(255,255,255,0.08); }
+    html:not(.dark) .hairline { border: 1px solid rgba(0,0,0,0.09); }
+    .inner-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,0.07); }
+    html:not(.dark) .inner-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,0.9); }
 
-    /* Brushed metallic silver buttons */
     .btn-silver {
       background: linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 52%, #A1A1AA 100%);
       color: #09090B;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 1px 2px rgba(0,0,0,0.35);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 2px rgba(0,0,0,0.35);
     }
-    .btn-silver:hover {
-      background: linear-gradient(135deg, #FFFFFF 0%, #E4E4E7 52%, #B4B4BC 100%);
-    }
-    html:not(.dark) .btn-silver {
-      background: linear-gradient(135deg, #27272A 0%, #18181B 100%);
-      color: #F4F4F5;
-    }
-    html:not(.dark) .btn-silver:hover {
-      background: linear-gradient(135deg, #3F3F46 0%, #18181B 100%);
-    }
+    .btn-silver:hover { background: linear-gradient(135deg, #FFFFFF 0%, #E4E4E7 52%, #B4B4BC 100%); }
+    html:not(.dark) .btn-silver { background: linear-gradient(135deg, #27272A 0%, #18181B 100%); color: #F4F4F5; }
 
-    /* Metallic silver text shimmer */
     .text-metallic {
       background: linear-gradient(180deg, #FFFFFF 0%, #A1A1AA 100%);
       -webkit-background-clip: text;
@@ -70,146 +55,148 @@
       -webkit-text-fill-color: transparent;
     }
 
-    /* Collapsible icon-only sidebar */
+    /* FULL SOLID BRUSHED METALLIC SILVER SIDEBAR + BLACK ICONS */
     .sidebar {
       width: 64px;
-      transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      background: linear-gradient(180deg, #F4F4F5 0%, #D4D4D8 45%, #A1A1AA 100%);
+      border-right: 1px solid rgba(0,0,0,0.22);
+      color: #09090B;
+      box-shadow: inset -1px 0 0 rgba(255,255,255,0.65);
+      transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
       overflow: hidden;
     }
-    .sidebar:hover { width: 240px; }
-
+    .sidebar:hover { width: 236px; }
     .sidebar .nav-item {
-      width: 40px;
-      height: 40px;
-      margin: 0 auto;
-      padding: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 10px;
-      flex-shrink: 0;
-      transition: width 180ms ease, background 150ms ease;
+      width: 40px; height: 40px; margin: 0 auto; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; flex-shrink: 0; color: #09090B;
+      transition: width 160ms ease, background 140ms ease, color 140ms ease;
     }
-    .sidebar:hover .nav-item {
-      width: 100%;
-      padding: 0 12px;
-      justify-content: flex-start;
+    .sidebar:hover .nav-item { width: 100%; padding: 0 12px; justify-content: flex-start; }
+    .sidebar .nav-item svg, .sidebar .nav-item i { stroke: #09090B; color: #09090B; }
+    .sidebar .nav-item:hover:not(.active) { background: rgba(9,9,11,0.10); }
+    .sidebar .nav-label { display: none; white-space: nowrap; color: #09090B; font-weight: 500; }
+    .sidebar:hover .nav-label { display: inline-flex; align-items: center; }
+    .sidebar .nav-item.active {
+      background: #09090B; color: #F4F4F5;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
     }
+    .sidebar .nav-item.active svg, .sidebar .nav-item.active i { stroke: #F4F4F5; color: #F4F4F5; }
+    .sidebar .nav-item.active .nav-label { color: #F4F4F5; font-weight: 600; }
 
-    .sidebar .nav-label {
-      display: none;
-      white-space: nowrap;
-    }
-    .sidebar:hover .nav-label {
-      display: inline-flex;
-      align-items: center;
-    }
-
-    /* Active sidebar item: solid brushed metallic silver + black icon */
-    .nav-item.active {
-      background: linear-gradient(135deg, #FFFFFF 0%, #D4D4D8 55%, #A1A1AA 100%) !important;
-      color: #09090B !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.85), 0 1px 3px rgba(0,0,0,0.4);
-    }
-    .nav-item.active svg,
-    .nav-item.active i {
-      stroke: #09090B !important;
-      color: #09090B !important;
-    }
-    .nav-item.active .nav-label {
-      color: #09090B !important;
-      font-weight: 600;
-    }
-
-    /* Custom scrollbar */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(161,161,170,0.28); border-radius: 99px; }
   </style>
 </head>
 <body class="bg-[#FAFAFA] text-zinc-900 dark:bg-obsidian dark:text-zinc-100 h-screen overflow-hidden select-none">
-
   <div id="root" class="h-full w-full flex flex-col"></div>
 
   <script>
     // =========================================================================
-    // 1. LIVE GOOGLE APPS SCRIPT API CONNECTOR
+    // 1. FIREBASE INIT + SILENT GOOGLE SHEETS BACKUP MIRROR
     // =========================================================================
-    const API_URL = "https://script.google.com/macros/s/AKfycbyBUefTH7skj6_-qDAIyx9O2pU-bNy4l-8aAbJBatYn5GlOvN_LgMIqyUB58ZFsyN88/exec";
-    const apiLogs = [];
+    const firebaseConfig = {
+      apiKey: "AIzaSyAv757yPMKHPYh3QDVxRVKhE0BCB2QoCg8",
+      authDomain: "pulseops-d42dd.firebaseapp.com",
+      projectId: "pulseops-d42dd",
+      storageBucket: "pulseops-d42dd.firebasestorage.app",
+      messagingSenderId: "923862433560",
+      appId: "1:923862433560:web:526c0c7ed960b358f5e86d",
+      measurementId: "G-4B85MGVZKT"
+    };
 
-    function logApiCall(method, action, status, payload, response) {
-      apiLogs.unshift({
-        id: 'log_' + Date.now() + Math.random().toString(36).slice(2, 6),
-        time: new Date().toLocaleTimeString(),
-        method, action, status, payload, response
-      });
-      if (apiLogs.length > 50) apiLogs.pop();
+    const BACKUP_API_URL = "https://script.google.com/macros/s/AKfycbyBUefTH7skj6_-qDAIyx9O2pU-bNy4l-8aAbJBatYn5GlOvN_LgMIqyUB58ZFsyN88/exec";
+    const CACHE_KEY = "pulseops_cache_v3";
+    const SESSION_KEY = "op_session";
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+
+    // Silent debounced backup to Google Sheets (never blocks UI)
+    let backupTimer = null;
+    function scheduleSilentBackup() {
+      clearTimeout(backupTimer);
+      backupTimer = setTimeout(() => runSilentBackup(false), 6000);
     }
 
-    window.OfficePulseAPI = {
-      url: API_URL,
-      async get(action = "bootstrap") {
-        const res = await fetch(`${API_URL}?action=${encodeURIComponent(action)}`);
-        const data = await res.json();
-        logApiCall("GET", action, res.status, { action }, data);
-        return data;
-      },
-      async post(action, payload = {}) {
-        const res = await fetch(API_URL, {
+    async function runSilentBackup(showToast = false) {
+      if (!state.user) return;
+      try {
+        const res = await fetch(BACKUP_API_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ action, ...payload }),
+          body: JSON.stringify({
+            action: "backupAll",
+            users: state.users,
+            tasks: state.tasks,
+            messages: state.messages,
+            groups: state.groups,
+            library: state.library,
+            activity: state.activity.slice(0, 100),
+          }),
         });
         const data = await res.json();
-        logApiCall("POST", action, res.status, { action, ...payload }, data);
-        return data;
-      },
-      bootstrap: () => window.OfficePulseAPI.get("bootstrap"),
-      login: (email, password) => window.OfficePulseAPI.post("login", { email, password }),
-      signup: (name, email, password) => window.OfficePulseAPI.post("signup", { name, email, password }),
-      updateUserStatus: (id, status, actor) =>
-        window.OfficePulseAPI.post("updateUserStatus", { id, status, actor }),
-      createTask: (task, actor) => window.OfficePulseAPI.post("createTask", { ...task, actor }),
-      updateTask: (id, updates, actor, role) =>
-        window.OfficePulseAPI.post("updateTask", { id, updates, actor, role }),
-      deleteTask: (id, actor) => window.OfficePulseAPI.post("deleteTask", { id, actor }),
-      sendMessage: (msg) => window.OfficePulseAPI.post("sendMessage", msg),
-      ackMessage: (id, handle) => window.OfficePulseAPI.post("ackMessage", { id, handle }),
-      createGroup: (name, handle, members, actor) =>
-        window.OfficePulseAPI.post("createGroup", { name, handle, members, actor }),
-      updateGroupMembers: (id, members) =>
-        window.OfficePulseAPI.post("updateGroupMembers", { id, members }),
-      addLibraryFix: (entry, actor) => window.OfficePulseAPI.post("addLibraryFix", { ...entry, actor }),
-      ownerBroadcast: (text, ownerKey) =>
-        window.OfficePulseAPI.post("ownerBroadcast", { text, ownerKey }),
-    };
+        if (data && data.ok) {
+          state.lastBackup = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          if (showToast) notify("Google Sheet backup completed");
+        }
+      } catch {
+        if (showToast) notify("Backup failed (check Apps Script URL)", true);
+      }
+    }
+
+    async function logActivity(text) {
+      try {
+        await db.collection("activity").add({
+          actor: state.user?.name || "System",
+          text,
+          createdAt: new Date().toISOString(),
+        });
+      } catch {}
+    }
 
     // =========================================================================
-    // 2. STATE
+    // 2. STATE + LOCAL CACHE
     // =========================================================================
     const STATUS_META = {
-      online: { label: "Online", dot: "bg-zinc-100" },
+      online: { label: "Online", dot: "bg-zinc-900 dark:bg-zinc-100" },
       busy: { label: "Busy", dot: "bg-red-500" },
       on_break: { label: "On Break", dot: "bg-amber-400" },
-      off_shift: { label: "Off Shift", dot: "bg-zinc-600" },
+      off_shift: { label: "Off Shift", dot: "bg-zinc-500" },
     };
 
+    const TEMPLATES = {
+      bug: { title: "Bug: ", tag: "BUG", priority: "urgent", desc: "Steps to reproduce:\n1. \n2. \nExpected:\nActual:" },
+      client: { title: "Client Request: ", tag: "OPS", priority: "normal", desc: "Requested by:\nDetails:\nDeadline:" },
+      routine: { title: "Daily Check: ", tag: "OPS", priority: "low", desc: "Routine inspection checklist completed." },
+    };
+
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+
     const state = {
-      user: JSON.parse(localStorage.getItem("op_session") || "null"),
+      user: JSON.parse(localStorage.getItem(SESSION_KEY) || "null"),
+      unverifiedEmail: null,
       theme: localStorage.getItem("op_theme") || "dark",
-      view: "board", // board | list | chat | library | groups | activity | reports | owner | api
+      view: "board",
       channel: "office-general",
-      channels: ["office-general", "bug-reports", "releases", "random"],
+      channels: ["office-general", "bug-reports", "releases", "handover", "random"],
+      lockedChannels: JSON.parse(localStorage.getItem("op_locked_channels") || "[]"),
+      pinnedNotice: localStorage.getItem("op_pinned_notice") || "",
       search: "",
-      priorityFilter: "all",
+      cmdQuery: "",
+      quickFilter: "all",
+      focusMode: false,
       loading: false,
-      users: [],
-      tasks: [],
-      messages: [],
-      groups: [],
-      library: [],
-      activity: [],
+      users: cached.users || [],
+      tasks: cached.tasks || [],
+      messages: cached.messages || [],
+      groups: cached.groups || [],
+      library: cached.library || [],
+      activity: cached.activity || [],
+      selectedIds: new Set(),
       selectedTaskId: null,
       showCreateTask: false,
       showCreateGroup: false,
@@ -217,19 +204,30 @@
       showShortcuts: false,
       showProfile: null,
       toast: null,
-      authMode: "login",
+      authMode: "login", // login | signup | reset
       authError: "",
+      authSuccess: "",
       keyBuffer: "",
-      syncStatus: "Idle",
+      syncStatus: "Live",
+      lastBackup: "",
     };
 
     if (state.theme === "light") document.documentElement.classList.remove("dark");
+
+    function saveCache() {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({
+          users: state.users, tasks: state.tasks, messages: state.messages,
+          groups: state.groups, library: state.library, activity: state.activity,
+        }));
+      } catch {}
+    }
 
     function notify(msg, isErr = false) {
       state.toast = { msg, isErr };
       render();
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 3200);
+      window.__toastTimer = setTimeout(() => { state.toast = null; render(); }, 2600);
     }
 
     function toggleTheme() {
@@ -239,178 +237,291 @@
       render();
     }
 
-    function isOwner() {
-      return state.user && state.user.role === "owner";
+    function isOwner() { return state.user && state.user.role === "owner"; }
+    function canApprove() { return state.user && (state.user.role === "owner" || state.user.role === "admin"); }
+
+    function exitOwnerMode() {
+      if (!state.user) return;
+      state.user.role = state.user.originalRole || "member";
+      localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+      state.view = "board";
+      render();
+      notify("Owner mode turned off");
     }
 
-    function canApprove() {
-      return state.user && (state.user.role === "owner" || state.user.role === "admin");
+    // Real-time Firestore Listeners
+    let unsubs = [];
+    function startRealtimeSync() {
+      stopRealtimeSync();
+      state.syncStatus = "Live";
+      const listen = (col, key, sortFn) => {
+        const u = db.collection(col).onSnapshot((snap) => {
+          let rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (sortFn) rows.sort(sortFn);
+          state[key] = rows;
+          if (key === "users" && state.user) {
+            const me = rows.find(u => u.id === state.user.id);
+            if (me && me.status) state.user.status = me.status;
+          }
+          saveCache();
+          render();
+          scheduleSilentBackup();
+        }, () => { state.syncStatus = "Offline"; render(); });
+        unsubs.push(u);
+      };
+      listen("users", "users");
+      listen("tasks", "tasks", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      listen("messages", "messages", (a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      listen("groups", "groups");
+      listen("library", "library", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      listen("activity", "activity", (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     }
 
-    // Global keyboard shortcuts + stealth drdoom_op trigger
+    function stopRealtimeSync() {
+      unsubs.forEach(fn => { try { fn(); } catch {} });
+      unsubs = [];
+    }
+
+    // Firebase Auth Listener (Remember Login Forever + Email Verification Gate)
+    auth.onAuthStateChanged(async (fbUser) => {
+      if (!fbUser) {
+        if (!state.user || state.user.id !== "owner_root") {
+          state.user = null;
+          localStorage.removeItem(SESSION_KEY);
+          stopRealtimeSync();
+        }
+        render();
+        return;
+      }
+      if (!fbUser.emailVerified) {
+        state.unverifiedEmail = fbUser.email;
+        state.user = null;
+        stopRealtimeSync();
+        render();
+        return;
+      }
+      state.unverifiedEmail = null;
+      const ref = db.collection("users").doc(fbUser.uid);
+      const doc = await ref.get();
+      if (doc.exists) {
+        const data = doc.data();
+        state.user = {
+          id: fbUser.uid,
+          name: data.name || fbUser.displayName || fbUser.email.split("@")[0],
+          handle: data.handle || fbUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9]/g, ""),
+          email: fbUser.email,
+          role: data.role || "member",
+          status: data.status || "online",
+        };
+      } else {
+        const handle = fbUser.email.split("@")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+        state.user = {
+          id: fbUser.uid,
+          name: fbUser.displayName || fbUser.email.split("@")[0],
+          handle,
+          email: fbUser.email,
+          role: "member",
+          status: "online",
+          createdAt: new Date().toISOString(),
+        };
+        await ref.set(state.user, { merge: true });
+      }
+      localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+      startRealtimeSync();
+      render();
+    });
+
+    // Global Keyboard Shortcuts + Stealth drdoom_op Trigger
     window.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         state.showCmd = !state.showCmd;
+        state.cmdQuery = "";
         render();
+        setTimeout(() => document.getElementById("cmd-input")?.focus(), 20);
         return;
       }
       if (e.key === "Escape") {
-        state.showCmd = false;
-        state.showShortcuts = false;
-        state.showCreateTask = false;
-        state.showCreateGroup = false;
-        state.selectedTaskId = null;
-        state.showProfile = null;
+        state.showCmd = false; state.showShortcuts = false; state.showCreateTask = false;
+        state.showCreateGroup = false; state.selectedTaskId = null; state.showProfile = null;
+        state.selectedIds.clear();
         render();
         return;
       }
       const tag = document.activeElement?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-      if (e.key === "?") {
-        state.showShortcuts = !state.showShortcuts;
-        render();
+      if (e.key === "?") { state.showShortcuts = !state.showShortcuts; render(); return; }
+      if (state.user && e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey) {
+        state.focusMode = !state.focusMode;
+        notify(state.focusMode ? "Focus Mode ON" : "Focus Mode OFF");
         return;
       }
       if (state.user && e.key.toLowerCase() === "c" && !e.ctrlKey && !e.metaKey) {
         state.keyBuffer = (state.keyBuffer + e.key).slice(-20);
-        if (!"drdoom_op".includes(state.keyBuffer)) {
-          state.showCreateTask = true;
-          render();
-          return;
-        }
+        if (!"drdoom_op".includes(state.keyBuffer)) { state.showCreateTask = true; render(); return; }
       }
-
       if (e.key.length === 1) {
         state.keyBuffer = (state.keyBuffer + e.key).slice(-20);
         if (state.keyBuffer.endsWith("drdoom_op")) {
           state.keyBuffer = "";
-          state.user = {
-            id: "owner_root",
-            name: "Owner",
-            handle: "owner",
-            email: "owner@officepulse.local",
-            role: "owner",
-            status: "online",
-          };
-          localStorage.setItem("op_session", JSON.stringify(state.user));
+          if (state.user) {
+            if (!state.user.originalRole) state.user.originalRole = state.user.role;
+            state.user.role = "owner";
+            db.collection("users").doc(state.user.id).set({ role: "owner", status: state.user.status || "online" }, { merge: true }).catch(() => {});
+          } else {
+            state.user = { id: "owner_root", name: "Owner", handle: "owner", email: "owner@pulseops.local", role: "owner", originalRole: "member", status: "online" };
+            startRealtimeSync();
+          }
+          localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
           state.view = "owner";
-          syncAll();
-          notify("Root session active");
+          render();
+          notify("Owner HQ unlocked");
         }
       }
     });
 
-    async function syncAll() {
-      state.syncStatus = "Syncing...";
-      try {
-        const res = await window.OfficePulseAPI.bootstrap();
-        if (res && res.ok) {
-          state.users = res.users || [];
-          state.tasks = res.tasks || [];
-          state.messages = res.messages || [];
-          state.groups = res.groups || [];
-          state.library = res.library || [];
-          state.activity = res.activity || [];
-          state.syncStatus = "Live";
-        } else {
-          state.syncStatus = "API Err";
-        }
-      } catch (err) {
-        state.syncStatus = "Offline";
-      }
-      render();
-    }
-
     function escapeHtml(s) {
-      return String(s ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
     }
 
     function getUserMentions() {
       if (!state.user) return [];
       const h = (state.user.handle || state.user.name || "").toLowerCase();
-      return state.messages.filter((m) =>
-        Array.isArray(m.mentionsJson) && m.mentionsJson.map(x => String(x).toLowerCase()).includes(h)
-      );
+      return state.messages.filter(m => Array.isArray(m.mentionsJson) && m.mentionsJson.map(x => String(x).toLowerCase()).includes(h));
+    }
+
+    function dueBadge(dueDate, status) {
+      if (!dueDate || status === "done") return "";
+      const today = new Date().toISOString().slice(0, 10);
+      const diffDays = Math.round((new Date(dueDate) - new Date(today)) / 86400000);
+      if (diffDays < 0) return `<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-400 font-mono text-[9px]">${Math.abs(diffDays)}d overdue</span>`;
+      if (diffDays === 0) return `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 font-mono text-[9px]">Due today</span>`;
+      if (diffDays <= 2) return `<span class="px-1.5 py-0.5 rounded bg-zinc-500/20 text-zinc-300 font-mono text-[9px]">Due in ${diffDays}d</span>`;
+      return "";
+    }
+
+    function isArchived(t) {
+      if (t.status !== "done") return false;
+      const d = t.createdAt ? new Date(t.createdAt) : null;
+      return d && ((Date.now() - d.getTime()) > 7 * 86400000);
     }
 
     function exportCSV() {
       const rows = [
         ["Code", "Title", "Status", "Priority", "Tag", "Assignee", "Due Date", "Photo Required", "Proof Note"],
-        ...state.tasks.map(t => [
-          t.code,
-          `"${String(t.title || "").replace(/"/g, '""')}"`,
-          t.status, t.priority, t.tag, t.assignee, t.dueDate || "",
-          t.photoRequired ? "YES" : "NO",
-          `"${String(t.proofNote || "").replace(/"/g, '""')}"`
-        ])
+        ...state.tasks.map(t => [t.code, `"${String(t.title||"").replace(/"/g,'""')}"`, t.status, t.priority, t.tag, t.assignee, t.dueDate || "", t.photoRequired ? "YES" : "NO", `"${String(t.proofNote||"").replace(/"/g,'""')}"`])
       ];
       const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `officepulse-${new Date().toISOString().slice(0,10)}.csv`;
-      a.click();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `pulseops-${new Date().toISOString().slice(0,10)}.csv`; a.click();
       notify("CSV exported");
     }
 
+    function exportJSONBackup() {
+      const data = { exportedAt: new Date().toISOString(), users: state.users, tasks: state.tasks, messages: state.messages, groups: state.groups, library: state.library, activity: state.activity };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `pulseops-backup-${new Date().toISOString().slice(0,10)}.json`; a.click();
+      notify("JSON backup downloaded");
+    }
+
     // =========================================================================
-    // 3. ACTIONS
+    // 3. AUTH & FIRESTORE ACTIONS
     // =========================================================================
     async function handleAuth(e) {
       e.preventDefault();
-      state.authError = "";
+      state.authError = ""; state.authSuccess = "";
       const email = document.getElementById("auth-email").value.trim();
-      const password = document.getElementById("auth-password").value;
+      const pwEl = document.getElementById("auth-password");
       const nameEl = document.getElementById("auth-name");
-      state.loading = true;
-      render();
+      state.loading = true; render();
       try {
-        const res = state.authMode === "signup"
-          ? await window.OfficePulseAPI.signup(nameEl.value.trim(), email, password)
-          : await window.OfficePulseAPI.login(email, password);
-        if (res.ok && res.user) {
-          state.user = { status: "online", ...res.user };
-          localStorage.setItem("op_session", JSON.stringify(state.user));
-          await syncAll();
-          notify(`Welcome, ${res.user.name}`);
+        if (state.authMode === "reset") {
+          await auth.sendPasswordResetEmail(email);
+          state.authSuccess = "Password reset link sent! Check your inbox.";
+        } else if (state.authMode === "signup") {
+          const cred = await auth.createUserWithEmailAndPassword(email, pwEl.value);
+          const name = nameEl.value.trim();
+          await cred.user.updateProfile({ displayName: name });
+          const handle = name.toLowerCase().replace(/[^a-z0-9]/g, "") || email.split("@")[0];
+          await db.collection("users").doc(cred.user.uid).set({
+            id: cred.user.uid, name, handle, email, role: "member", status: "online", createdAt: new Date().toISOString()
+          });
+          await cred.user.sendEmailVerification();
+          state.unverifiedEmail = email;
         } else {
-          state.authError = res.error || "Authentication failed";
+          await auth.signInWithEmailAndPassword(email, pwEl.value);
         }
       } catch (err) {
-        state.authError = "Could not reach API. Check Apps Script deployment.";
+        state.authError = err.message || "Authentication failed.";
       }
-      state.loading = false;
-      render();
+      state.loading = false; render();
+    }
+
+    async function resendVerification() {
+      try {
+        if (auth.currentUser) {
+          await auth.currentUser.sendEmailVerification();
+          notify("Verification email resent!");
+        }
+      } catch (err) { notify(err.message || "Could not resend", true); }
+    }
+
+    async function checkVerified() {
+      try {
+        if (auth.currentUser) {
+          await auth.currentUser.reload();
+          if (auth.currentUser.emailVerified) {
+            state.unverifiedEmail = null;
+            window.location.reload();
+          } else {
+            notify("Not verified yet. Click the link in your email.", true);
+          }
+        }
+      } catch { notify("Please sign in again", true); }
     }
 
     function logout() {
-      localStorage.removeItem("op_session");
-      state.user = null;
-      state.view = "board";
+      stopRealtimeSync();
+      localStorage.removeItem(SESSION_KEY);
+      state.user = null; state.unverifiedEmail = null; state.view = "board";
+      auth.signOut().catch(() => {});
       render();
     }
 
-    async function changeMyStatus(newStatus) {
+    function changeMyStatus(newStatus) {
       state.user.status = newStatus;
-      localStorage.setItem("op_session", JSON.stringify(state.user));
-      render();
-      try {
-        await window.OfficePulseAPI.updateUserStatus(state.user.id, newStatus, state.user.name);
-        notify(`Status set to ${STATUS_META[newStatus]?.label || newStatus}`);
-      } catch {
-        notify("Could not sync status", true);
-      }
+      localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+      notify(`Status: ${STATUS_META[newStatus]?.label || newStatus}`);
+      db.collection("users").doc(state.user.id).set({ status: newStatus }, { merge: true }).catch(() => {});
+      scheduleSilentBackup();
     }
 
-    async function handleCreateTask(e) {
+    function changeUserRole(userId, newRole) {
+      db.collection("users").doc(userId).set({ role: newRole }, { merge: true }).catch(() => {});
+      if (state.user && state.user.id === userId) {
+        state.user.role = newRole;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(state.user));
+      }
+      logActivity(`changed role to ${newRole.toUpperCase()}`);
+      notify(`Role updated to ${newRole.toUpperCase()}`);
+    }
+
+    function applyTemplate(key) {
+      const tpl = TEMPLATES[key];
+      if (!tpl) return;
+      document.getElementById("t-title").value = tpl.title;
+      document.getElementById("t-tag").value = tpl.tag;
+      document.getElementById("t-priority").value = tpl.priority;
+      document.getElementById("t-desc").value = tpl.desc;
+    }
+
+    function handleCreateTask(e) {
       e.preventDefault();
-      const payload = {
-        title: document.getElementById("t-title").value.trim(),
+      const title = document.getElementById("t-title").value.trim();
+      if (!title) return;
+      const code = "OP-" + (101 + state.tasks.length);
+      const task = {
+        code, title,
         description: document.getElementById("t-desc").value.trim(),
         assignee: document.getElementById("t-assignee").value.trim() || state.user.name,
         priority: document.getElementById("t-priority").value,
@@ -418,197 +529,216 @@
         dueDate: document.getElementById("t-due").value,
         photoRequired: document.getElementById("t-photoreq").checked,
         beforePhoto: document.getElementById("t-before").value.trim(),
+        afterPhoto: "", proofNote: "", status: "unread",
+        createdBy: state.user.name, createdAt: new Date().toISOString(),
       };
-      if (!payload.title) return;
-      const res = await window.OfficePulseAPI.createTask(payload, state.user.name);
-      if (res.ok) {
-        state.showCreateTask = false;
-        await syncAll();
-        notify(`${res.task.code} created`);
-      } else {
-        notify(res.error || "Failed to create task", true);
-      }
+      state.showCreateTask = false;
+      render();
+      db.collection("tasks").add(task).then(() => logActivity(`created ${code}: ${title}`));
+      notify(`${code} created`);
     }
 
-    async function moveTaskStatus(taskId, newStatus) {
+    function moveTaskStatus(taskId, newStatus) {
       const task = state.tasks.find(t => t.id === taskId);
       if (!task) return;
-      if (newStatus === "done" && !canApprove()) {
-        notify("Only Admins/Owner can approve & close. Move to Review instead.", true);
-        return;
+      if (newStatus === "done" && !canApprove()) { notify("Only Admins/Owner can approve Done. Move to Review instead.", true); return; }
+      if (newStatus === "done" && task.photoRequired && !task.afterPhoto) {
+        state.selectedTaskId = taskId; notify("Paste an After Photo proof URL first.", true); render(); return;
       }
-      if (newStatus === "done" && (task.photoRequired === true || task.photoRequired === "TRUE") && !task.afterPhoto) {
-        state.selectedTaskId = taskId;
-        notify("Paste an After Photo proof URL before approving Done", true);
-        render();
-        return;
-      }
-      const res = await window.OfficePulseAPI.updateTask(
-        taskId,
-        { status: newStatus },
-        state.user.name,
-        state.user.role
-      );
-      if (res.ok) {
-        await syncAll();
-        notify(`${task.code} → ${newStatus.toUpperCase()}`);
-      } else {
-        notify(res.error || "Update failed", true);
-      }
+      db.collection("tasks").doc(taskId).update({ status: newStatus });
+      notify(`${task.code} → ${newStatus.toUpperCase()}`);
     }
 
-    async function saveTaskProof(taskId) {
+    function saveTaskProof(taskId) {
       const afterPhoto = document.getElementById("drawer-after-photo").value.trim();
       const proofNote = document.getElementById("drawer-proof-note").value.trim();
       const targetStatus = canApprove() ? "done" : "review";
-      const res = await window.OfficePulseAPI.updateTask(
-        taskId,
-        { afterPhoto, proofNote, status: targetStatus },
-        state.user.name,
-        state.user.role
-      );
-      if (res.ok) {
-        await syncAll();
-        notify(targetStatus === "done" ? "Task approved & closed" : "Proof saved — sent to Review");
-      } else {
-        notify(res.error || "Photo proof required", true);
-      }
+      db.collection("tasks").doc(taskId).update({ afterPhoto, proofNote, status: targetStatus });
+      notify(targetStatus === "done" ? "Approved & closed" : "Proof saved — sent to Review");
     }
 
-    async function handleDeleteTask(taskId) {
+    function handleDeleteTask(taskId) {
       if (!confirm("Delete this task?")) return;
-      const res = await window.OfficePulseAPI.deleteTask(taskId, state.user.name);
-      if (res.ok) {
-        state.selectedTaskId = null;
-        await syncAll();
-        notify("Task deleted");
-      }
+      state.selectedIds.delete(taskId); state.selectedTaskId = null;
+      db.collection("tasks").doc(taskId).delete();
+      notify("Task deleted");
     }
 
-    async function handleSendMessage(e) {
+    function toggleSelect(id, e) {
+      if (e) e.stopPropagation();
+      if (state.selectedIds.has(id)) state.selectedIds.delete(id); else state.selectedIds.add(id);
+      render();
+    }
+
+    function toggleSelectAll() {
+      const visible = filteredTasks();
+      const all = visible.length > 0 && visible.every(t => state.selectedIds.has(t.id));
+      if (all) visible.forEach(t => state.selectedIds.delete(t.id));
+      else visible.forEach(t => state.selectedIds.add(t.id));
+      render();
+    }
+
+    async function bulkMove(newStatus) {
+      const ids = Array.from(state.selectedIds);
+      if (!ids.length) return;
+      if (newStatus === "done" && !canApprove()) { notify("Only Admins/Owner can approve to Done.", true); return; }
+      const batch = db.batch();
+      ids.forEach(id => batch.update(db.collection("tasks").doc(id), { status: newStatus }));
+      state.selectedIds.clear(); render();
+      await batch.commit();
+      notify(`${ids.length} tasks → ${newStatus.toUpperCase()}`);
+    }
+
+    async function bulkDelete() {
+      const ids = Array.from(state.selectedIds);
+      if (!ids.length || !confirm(`Delete ${ids.length} selected task(s)?`)) return;
+      const batch = db.batch();
+      ids.forEach(id => batch.delete(db.collection("tasks").doc(id)));
+      state.selectedIds.clear(); render();
+      await batch.commit();
+      notify(`Deleted ${ids.length} tasks`);
+    }
+
+    function handleSendMessage(e) {
       e.preventDefault();
+      if (state.lockedChannels.includes(state.channel) && !isOwner()) { notify("Channel is locked (read-only).", true); return; }
       const inp = document.getElementById("chat-input");
       const text = inp.value.trim();
       if (!text) return;
       inp.value = "";
-      const res = await window.OfficePulseAPI.sendMessage({
-        channel: state.channel,
-        sender: state.user.name,
-        senderHandle: state.user.handle || state.user.name.toLowerCase().replace(/\s+/g, ""),
-        text,
+      const handle = (state.user.handle || state.user.name).toLowerCase().replace(/\s+/g, "");
+      const rawMentions = (text.match(/@[a-zA-Z0-9_]+/g) || []).map(m => m.slice(1).toLowerCase());
+      const resolved = new Set(rawMentions);
+      state.groups.forEach(g => { if (rawMentions.includes(String(g.handle).toLowerCase())) (g.membersJson || []).forEach(m => resolved.add(m)); });
+      db.collection("messages").add({
+        channel: state.channel, sender: state.user.name, senderHandle: handle, text,
+        mentionsJson: Array.from(resolved), seenByJson: [handle], createdAt: new Date().toISOString()
       });
-      if (res.ok) {
-        await syncAll();
-      } else {
-        notify(res.error || "Send failed", true);
-      }
     }
 
-    async function ackMessage(msgId) {
-      const handle = state.user.handle || state.user.name.toLowerCase().replace(/\s+/g, "");
-      const res = await window.OfficePulseAPI.ackMessage(msgId, handle);
-      if (res.ok) {
-        await syncAll();
-      }
+    function handleHandover(e) {
+      e.preventDefault();
+      const done = document.getElementById("ho-done").value.trim();
+      const pending = document.getElementById("ho-pending").value.trim();
+      const blockers = document.getElementById("ho-blockers").value.trim() || "None";
+      const handle = (state.user.handle || state.user.name).toLowerCase().replace(/\s+/g, "");
+      db.collection("messages").add({
+        channel: "handover", sender: state.user.name, senderHandle: handle,
+        text: `[HANDOVER]\n• Done: ${done}\n• Pending: ${pending}\n• Blockers: ${blockers}`,
+        mentionsJson: [], seenByJson: [handle], createdAt: new Date().toISOString()
+      });
+      document.getElementById("ho-done").value = ""; document.getElementById("ho-pending").value = ""; document.getElementById("ho-blockers").value = "";
+      notify("Shift handover posted");
     }
 
-    async function handleCreateGroup(e) {
+    function ackMessage(msgId) {
+      const handle = (state.user.handle || state.user.name || "").toLowerCase();
+      db.collection("messages").doc(msgId).update({
+        seenByJson: firebase.firestore.FieldValue.arrayUnion(handle)
+      });
+    }
+
+    function handleCreateGroup(e) {
       e.preventDefault();
       const name = document.getElementById("g-name").value.trim();
-      const handle = document.getElementById("g-handle").value.trim();
+      const handle = document.getElementById("g-handle").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
       const membersRaw = document.getElementById("g-members").value.trim();
       const members = membersRaw ? membersRaw.split(",").map(s => s.trim().replace(/^@/, "")).filter(Boolean) : [state.user.handle];
-      const res = await window.OfficePulseAPI.createGroup(name, handle, members, state.user.name);
-      if (res.ok) {
-        state.showCreateGroup = false;
-        await syncAll();
-        notify(`Group @${res.group.handle} created`);
-      } else {
-        notify(res.error || "Failed to create group", true);
-      }
+      state.showCreateGroup = false; render();
+      db.collection("groups").add({ name, handle, membersJson: members, createdAt: new Date().toISOString() });
+      notify(`Group @${handle} created`);
     }
 
-    async function handleAddLibraryFix(e) {
+    function handleAddLibraryFix(e) {
       e.preventDefault();
-      const entry = {
-        title: document.getElementById("lib-title").value.trim(),
-        tag: document.getElementById("lib-tag").value.trim() || "BUG",
+      const title = document.getElementById("lib-title").value.trim();
+      if (!title) return;
+      db.collection("library").add({
+        title, tag: document.getElementById("lib-tag").value.trim() || "BUG",
         errorCode: document.getElementById("lib-code").value.trim(),
         rootCause: document.getElementById("lib-cause").value.trim(),
         steps: document.getElementById("lib-steps").value.trim(),
         photoUrl: document.getElementById("lib-photo").value.trim(),
-      };
-      if (!entry.title) return;
-      const res = await window.OfficePulseAPI.addLibraryFix(entry, state.user.name);
-      if (res.ok) {
-        await syncAll();
-        notify("Published to Bug Fix Library");
-      }
+        author: state.user.name, createdAt: new Date().toISOString(),
+      });
+      notify("Published to Fix Library");
     }
 
-    async function handleBroadcast(e) {
+    function handleBroadcast(e) {
       e.preventDefault();
       const text = document.getElementById("owner-broadcast-text").value.trim();
       if (!text) return;
-      const res = await window.OfficePulseAPI.ownerBroadcast(text, "drdoom_op");
-      if (res.ok) {
-        document.getElementById("owner-broadcast-text").value = "";
-        await syncAll();
-        notify("Global broadcast sent");
-      } else {
-        notify(res.error || "Unauthorized", true);
-      }
+      document.getElementById("owner-broadcast-text").value = "";
+      ["office-general", "bug-reports", "releases"].forEach(ch => {
+        db.collection("messages").add({
+          channel: ch, sender: "Owner", senderHandle: "owner",
+          text: "[BROADCAST] " + text, mentionsJson: [], seenByJson: ["owner"], createdAt: new Date().toISOString()
+        });
+      });
+      notify("Global broadcast sent");
+    }
+
+    function toggleChannelLock(ch) {
+      if (state.lockedChannels.includes(ch)) state.lockedChannels = state.lockedChannels.filter(c => c !== ch);
+      else state.lockedChannels.push(ch);
+      localStorage.setItem("op_locked_channels", JSON.stringify(state.lockedChannels));
+      render();
+    }
+
+    function savePinnedNotice(e) {
+      e.preventDefault();
+      state.pinnedNotice = document.getElementById("pin-input").value.trim();
+      localStorage.setItem("op_pinned_notice", state.pinnedNotice);
+      render();
+      notify(state.pinnedNotice ? "Pinned notice updated" : "Banner cleared");
     }
 
     // =========================================================================
     // 4. RENDERERS
     // =========================================================================
+    function renderVerifyScreen() {
+      return `
+        <div class="h-full w-full flex items-center justify-center p-4 bg-[#FAFAFA] dark:bg-obsidian">
+          <div class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-7 shadow-2xl space-y-4 text-center">
+            <div class="w-11 h-11 rounded-xl btn-silver mx-auto flex items-center justify-center"><i data-lucide="mail-check" class="w-5 h-5 text-zinc-950"></i></div>
+            <h1 class="text-base font-semibold text-metallic">Verify Your Email</h1>
+            <p class="text-xs text-zinc-400">We sent a verification link to <strong class="text-zinc-100">${escapeHtml(state.unverifiedEmail)}</strong>. Click the link, then press the button below.</p>
+            <button onclick="checkVerified()" class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">I've Verified — Enter PulseOps</button>
+            <div class="flex justify-between text-[11px] pt-1">
+              <button onclick="resendVerification()" class="text-zinc-300 hover:underline">Resend email</button>
+              <button onclick="logout()" class="text-zinc-500 hover:text-zinc-200">Sign out</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderAuth() {
       return `
-        <div class="h-full w-full flex items-center justify-center p-4 bg-[#FAFAFA] dark:bg-obsidian relative overflow-hidden">
+        <div class="h-full w-full flex items-center justify-center p-4 bg-[#FAFAFA] dark:bg-obsidian">
           <div class="w-full max-w-sm bg-white dark:bg-graphite hairline inner-glow rounded-2xl p-7 shadow-2xl space-y-6">
             <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-lg btn-silver flex items-center justify-center">
-                <i data-lucide="activity" class="w-5 h-5 text-zinc-950"></i>
-              </div>
+              <div class="w-9 h-9 rounded-lg btn-silver flex items-center justify-center"><i data-lucide="activity" class="w-5 h-5 text-zinc-950"></i></div>
               <div>
-                <h1 class="text-base font-semibold tracking-tight text-metallic">OfficePulse</h1>
-                <p class="text-[11px] text-zinc-500">Workspace operations & bug tracking</p>
+                <h1 class="text-base font-semibold tracking-tight text-metallic">PulseOps</h1>
+                <p class="text-[11px] text-zinc-500">Real-time team operations</p>
               </div>
             </div>
-
             <form onsubmit="handleAuth(event)" class="space-y-3.5">
-              ${state.authMode === "signup" ? `
-                <div>
-                  <label class="text-[11px] font-medium text-zinc-500">Full Name</label>
-                  <input id="auth-name" required placeholder="Alex Sharma"
-                    class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
-                </div>` : ""}
-              <div>
-                <label class="text-[11px] font-medium text-zinc-500">Work Email</label>
-                <input id="auth-email" type="email" required placeholder="you@company.com"
-                  class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
-              </div>
-              <div>
-                <label class="text-[11px] font-medium text-zinc-500">Password</label>
-                <input id="auth-password" type="password" required minlength="4" placeholder="••••••••"
-                  class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
-              </div>
+              ${state.authMode === "signup" ? `<div><label class="text-[11px] text-zinc-500">Full Name</label><input id="auth-name" required placeholder="Alex Sharma" class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" /></div>` : ""}
+              <div><label class="text-[11px] text-zinc-500">Work Email</label><input id="auth-email" type="email" required placeholder="you@company.com" class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" /></div>
+              ${state.authMode !== "reset" ? `<div><label class="text-[11px] text-zinc-500">Password</label><input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full mt-1 px-3 py-2 text-sm rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" /></div>` : ""}
               ${state.authError ? `<p class="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">${escapeHtml(state.authError)}</p>` : ""}
-              <button type="submit" ${state.loading ? "disabled" : ""}
-                class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold transition">
-                ${state.loading ? "Connecting..." : (state.authMode === "signup" ? "Create Account" : "Sign In")}
+              ${state.authSuccess ? `<p class="text-xs text-zinc-100 bg-white/10 border border-white/20 rounded-lg px-3 py-2">${escapeHtml(state.authSuccess)}</p>` : ""}
+              <button type="submit" ${state.loading ? "disabled" : ""} class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">
+                ${state.loading ? "Please wait..." : (state.authMode === "signup" ? "Create Account & Verify" : state.authMode === "reset" ? "Send Reset Link" : "Sign In")}
               </button>
             </form>
-
             <div class="flex items-center justify-between text-[11px] text-zinc-500 pt-1">
-              <button onclick="state.authMode = state.authMode === 'login' ? 'signup' : 'login'; state.authError=''; render();"
-                class="text-zinc-900 dark:text-zinc-200 hover:underline font-medium">
-                ${state.authMode === "login" ? "Need an account? Sign up" : "Have an account? Sign in"}
+              <button onclick="state.authMode = state.authMode === 'login' ? 'signup' : 'login'; state.authError=''; state.authSuccess=''; render();" class="text-zinc-900 dark:text-zinc-200 hover:underline font-medium">
+                ${state.authMode === "login" ? "Create account" : "Back to Sign In"}
               </button>
-              <button onclick="toggleTheme()" class="hover:text-zinc-300 flex items-center gap-1">
-                <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i>
-              </button>
+              ${state.authMode === "login" ? `<button onclick="state.authMode='reset'; state.authError=''; render();" class="hover:text-zinc-200">Forgot password?</button>` : ""}
             </div>
           </div>
         </div>
@@ -621,81 +751,83 @@
       const items = [
         { id: "board", icon: "layout-grid", label: "Board" },
         { id: "list", icon: "list", label: "List View" },
+        { id: "archive", icon: "archive", label: "Archive" },
         { id: "chat", icon: "hash", label: "Team Chat", badge: mentions || 0 },
+        { id: "handover", icon: "clipboard-list", label: "Handover Log" },
         { id: "library", icon: "book-open", label: "Fix Library" },
         { id: "groups", icon: "users", label: "Groups" },
         { id: "activity", icon: "activity", label: "Activity" },
         { id: "reports", icon: "bar-chart-3", label: "Reports" },
       ];
-      if (isOwner()) {
-        items.push({ id: "owner", icon: "crown", label: "Owner HQ" });
-        items.push({ id: "api", icon: "code-2", label: "REST API" });
-      }
-
+      if (isOwner()) items.push({ id: "owner", icon: "crown", label: "Owner HQ" });
       return `
-        <aside class="sidebar h-full bg-white dark:bg-graphite border-r border-black/10 dark:border-white/[0.09] flex flex-col justify-between py-4 shrink-0 z-20">
+        <aside class="sidebar h-full flex flex-col justify-between py-4 shrink-0 z-20">
           <div class="flex flex-col gap-1.5 px-2">
             <div class="nav-item mb-3 gap-3 pointer-events-none">
-              <div class="w-8 h-8 rounded-lg btn-silver flex items-center justify-center shrink-0 font-bold text-xs text-zinc-950">OP</div>
-              <span class="nav-label text-sm font-semibold tracking-tight text-metallic">OfficePulse</span>
+              <div class="w-8 h-8 rounded-lg bg-zinc-950 text-zinc-100 flex items-center justify-center shrink-0 font-bold text-xs">PO</div>
+              <span class="nav-label text-sm font-bold tracking-tight">PulseOps</span>
             </div>
-
-            ${items.map(it => {
-              const active = state.view === it.id;
-              return `
-                <button onclick="state.view='${it.id}'; render();" title="${it.label}"
-                  class="nav-item gap-3 text-xs font-medium ${active ? 'active' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06] hover:text-zinc-900 dark:hover:text-zinc-100'}">
-                  <i data-lucide="${it.icon}" class="w-[18px] h-[18px] shrink-0"></i>
-                  <span class="nav-label flex-1 text-left">${it.label}</span>
-                  ${it.badge ? `<span class="nav-label text-[10px] font-bold bg-zinc-900 text-white dark:bg-zinc-200 dark:text-black px-1.5 py-0.5 rounded-full tabular">${it.badge}</span>` : ""}
-                </button>
-              `;
-            }).join("")}
+            ${items.map(it => `<button onclick="state.view='${it.id}'; render();" title="${it.label}" class="nav-item gap-3 text-xs ${state.view === it.id ? 'active' : ''}"><i data-lucide="${it.icon}" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label flex-1 text-left">${it.label}</span>${it.badge ? `<span class="nav-label text-[10px] font-bold bg-zinc-950 text-zinc-100 px-1.5 py-0.5 rounded-full tabular">${it.badge}</span>` : ""}</button>`).join("")}
           </div>
-
-          <div class="flex flex-col gap-1.5 px-2 border-t border-black/10 dark:border-white/[0.08] pt-3">
-            <button onclick="state.showShortcuts=true; render();" title="Shortcuts (?)"
-              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
-              <i data-lucide="keyboard" class="w-[18px] h-[18px] shrink-0"></i>
-              <span class="nav-label">Shortcuts (?)</span>
-            </button>
-            <button onclick="toggleTheme()" title="Toggle Theme"
-              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
-              <i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-[18px] h-[18px] shrink-0"></i>
-              <span class="nav-label">${state.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-            </button>
-            <button onclick="state.showProfile = state.user; render();" title="${escapeHtml(state.user.name)}"
-              class="nav-item gap-3 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.06]">
-              <div class="relative w-6 h-6 rounded-full bg-zinc-300 dark:bg-white/15 text-zinc-900 dark:text-zinc-100 flex items-center justify-center text-[10px] font-bold shrink-0">
+          <div class="flex flex-col gap-1.5 px-2 border-t border-black/15 pt-3">
+            <button onclick="state.showShortcuts=true; render();" title="Shortcuts (?)" class="nav-item gap-3 text-xs"><i data-lucide="keyboard" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label">Shortcuts (?)</span></button>
+            <button onclick="toggleTheme()" title="Toggle Theme" class="nav-item gap-3 text-xs"><i data-lucide="${state.theme === 'dark' ? 'sun' : 'moon'}" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label">${state.theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span></button>
+            <button onclick="state.showProfile = state.user; render();" title="${escapeHtml(state.user.name)}" class="nav-item gap-3 text-xs">
+              <div class="relative w-6 h-6 rounded-full bg-zinc-950 text-zinc-100 flex items-center justify-center text-[10px] font-bold shrink-0">
                 ${escapeHtml((state.user.name || "U")[0].toUpperCase())}
-                <span class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-graphite ${myStatus.dot}"></span>
+                <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-zinc-300 ${myStatus.dot}"></span>
               </div>
               <span class="nav-label truncate">${escapeHtml(state.user.name)}</span>
             </button>
-            <button onclick="logout()" title="Sign Out"
-              class="nav-item gap-3 text-xs text-red-400 hover:bg-red-500/10">
-              <i data-lucide="log-out" class="w-[18px] h-[18px] shrink-0"></i>
-              <span class="nav-label">Sign Out</span>
-            </button>
+            <button onclick="logout()" title="Sign Out" class="nav-item gap-3 text-xs"><i data-lucide="log-out" class="w-[18px] h-[18px] shrink-0"></i><span class="nav-label">Sign Out</span></button>
           </div>
         </aside>
       `;
     }
 
-    function filteredTasks() {
+    function filteredTasks(includeArchived = false) {
       return state.tasks.filter(t => {
-        if (state.priorityFilter !== "all" && t.priority !== state.priorityFilter) return false;
+        if (!includeArchived && isArchived(t)) return false;
+        if (includeArchived && !isArchived(t)) return false;
+        if (state.focusMode && String(t.assignee || "").toLowerCase() !== String(state.user.name || "").toLowerCase() && t.priority !== "urgent") return false;
+        if (state.quickFilter === "mine" && String(t.assignee || "").toLowerCase() !== String(state.user.name || "").toLowerCase()) return false;
+        if (state.quickFilter === "urgent" && t.priority !== "urgent") return false;
+        if (state.quickFilter === "review" && t.status !== "review") return false;
+        if (state.quickFilter === "photo" && !t.photoRequired) return false;
         if (state.search.trim()) {
           const q = state.search.toLowerCase();
-          return (
-            String(t.title || "").toLowerCase().includes(q) ||
-            String(t.code || "").toLowerCase().includes(q) ||
-            String(t.assignee || "").toLowerCase().includes(q) ||
-            String(t.tag || "").toLowerCase().includes(q)
-          );
+          return String(t.title||"").toLowerCase().includes(q) || String(t.code||"").toLowerCase().includes(q) || String(t.assignee||"").toLowerCase().includes(q) || String(t.tag||"").toLowerCase().includes(q);
         }
         return true;
       });
+    }
+
+    function renderFilterBar() {
+      const chips = [["all","All"],["mine","Mine"],["urgent","Urgent"],["review","Review"],["photo","Photo Req"]];
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${chips.map(([k, lbl]) => `<button onclick="state.quickFilter='${k}'; render();" class="px-3 py-1 rounded-full text-[11px] font-medium ${state.quickFilter === k ? 'btn-silver' : 'hairline text-zinc-400 hover:text-zinc-100'}">${lbl}</button>`).join("")}
+            <button onclick="state.focusMode=!state.focusMode; render();" class="px-3 py-1 rounded-full text-[11px] font-medium ${state.focusMode ? 'bg-amber-400 text-zinc-950 font-semibold' : 'hairline text-zinc-400 hover:text-zinc-100'}">Focus (F)</button>
+          </div>
+          <button onclick="toggleSelectAll()" class="text-[11px] font-mono text-zinc-400 hover:text-zinc-100 px-2.5 py-1 rounded-lg hairline">${state.selectedIds.size > 0 ? `Selected: ${state.selectedIds.size}` : "Select All"}</button>
+        </div>
+      `;
+    }
+
+    function renderBulkBar() {
+      if (state.selectedIds.size === 0) return "";
+      return `
+        <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900/95 text-zinc-100 border border-white/15 shadow-2xl glass">
+          <span class="text-xs font-semibold mr-2 tabular">${state.selectedIds.size} selected</span>
+          <button onclick="bulkMove('unread')" class="px-2.5 py-1 rounded-md text-[11px] hairline hover:bg-white/10">To Do</button>
+          <button onclick="bulkMove('pending')" class="px-2.5 py-1 rounded-md text-[11px] hairline hover:bg-white/10">Active</button>
+          <button onclick="bulkMove('review')" class="px-2.5 py-1 rounded-md text-[11px] bg-amber-500/20 text-amber-300">Review</button>
+          ${canApprove() ? `<button onclick="bulkMove('done')" class="px-2.5 py-1 rounded-md text-[11px] btn-silver font-semibold">Approve Done</button>` : ""}
+          <button onclick="bulkDelete()" class="px-2.5 py-1 rounded-md text-[11px] bg-red-600 text-white font-semibold ml-1">Delete</button>
+          <button onclick="state.selectedIds.clear(); render();" class="ml-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      `;
     }
 
     function renderBoard() {
@@ -706,547 +838,272 @@
         { key: "done", label: "Done", dot: "bg-zinc-100 border border-zinc-400" },
       ];
       const tasks = filteredTasks();
-      return `
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 h-full">
+      return `${renderFilterBar()}
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
           ${cols.map(c => {
             const list = tasks.filter(t => t.status === c.key);
             return `
-              <div class="flex flex-col rounded-xl bg-zinc-100/70 dark:bg-graphite/60 hairline p-3 gap-2.5 min-h-[380px]">
-                <div class="flex items-center justify-between px-1 mb-1">
-                  <div class="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                    <span class="w-2 h-2 rounded-full ${c.dot}"></span> ${c.label}
-                  </div>
+              <div class="flex flex-col rounded-xl bg-zinc-100/70 dark:bg-graphite/60 hairline p-3 gap-2.5 min-h-[420px]">
+                <div class="flex items-center justify-between px-1 mb-0.5">
+                  <div class="flex items-center gap-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300"><span class="w-2 h-2 rounded-full ${c.dot}"></span> ${c.label}</div>
                   <span class="text-[11px] font-mono text-zinc-500 tabular">${list.length}</span>
                 </div>
                 ${list.length === 0 ? `<p class="text-[11px] text-zinc-500 text-center py-8">No tasks</p>` : ""}
                 ${list.map(t => {
+                  const sel = state.selectedIds.has(t.id);
                   const pColor = t.priority === "urgent" ? "border-l-red-500" : t.priority === "normal" ? "border-l-zinc-400" : "border-l-zinc-600";
-                  const reqPhoto = t.photoRequired === true || t.photoRequired === "TRUE";
-                  const shareText = encodeURIComponent(`[${t.code}] ${t.title} — Status: ${String(t.status || "").toUpperCase()} (Assignee: ${t.assignee || "Unassigned"})`);
+                  const shareText = encodeURIComponent(`[${t.code}] ${t.title} — ${String(t.status||"").toUpperCase()} (${t.assignee || "Unassigned"})`);
                   return `
-                    <div onclick="state.selectedTaskId='${t.id}'; render();"
-                      class="cursor-pointer bg-white dark:bg-[#141418] hairline border-l-2 ${pColor} rounded-lg p-3.5 space-y-2 hover:border-zinc-400/50 transition inner-glow">
+                    <div onclick="state.selectedTaskId='${t.id}'; render();" class="cursor-pointer bg-white dark:bg-[#141418] hairline border-l-2 ${pColor} ${sel ? 'ring-1 ring-zinc-200' : ''} rounded-lg p-3 space-y-2 hover:border-zinc-400/50 transition inner-glow">
                       <div class="flex items-center justify-between text-[10px] font-mono text-zinc-500">
-                        <span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.07] text-zinc-700 dark:text-zinc-300">${escapeHtml(t.tag || "BUG")}</span>
+                        <div class="flex items-center gap-1.5"><input type="checkbox" ${sel ? "checked" : ""} onclick="toggleSelect('${t.id}', event)" class="accent-zinc-200 cursor-pointer" /><span class="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.07] text-zinc-700 dark:text-zinc-300">${escapeHtml(t.tag || "BUG")}</span></div>
                         <span class="tabular">${escapeHtml(t.code || "")}</span>
                       </div>
-                      <p class="text-xs font-medium leading-snug">${escapeHtml(t.title)}</p>
+                      <p class="text-xs font-medium leading-snug line-clamp-2">${escapeHtml(t.title)}</p>
+                      ${dueBadge(t.dueDate, t.status) || t.photoRequired ? `<div class="flex flex-wrap gap-1">${dueBadge(t.dueDate, t.status)}${t.photoRequired ? `<span class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-300 font-mono text-[9px]">Photo Req</span>` : ""}</div>` : ""}
                       <div class="flex items-center justify-between gap-1 pt-2 border-t border-black/5 dark:border-white/[0.06] text-[10px] text-zinc-500">
                         <span class="truncate">${escapeHtml(t.assignee || "")}</span>
                         <div class="flex items-center gap-1 shrink-0">
-                          <a href="https://wa.me/?text=${shareText}" target="_blank" onclick="event.stopPropagation()" title="Share on WhatsApp"
-                            class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 hover:bg-zinc-300 text-zinc-800 dark:text-zinc-200 font-mono">WA</a>
-                          <a href="mailto:?subject=${encodeURIComponent((t.code || '') + ': ' + (t.title || ''))}&body=${shareText}" onclick="event.stopPropagation()" title="Share via Email"
-                            class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 hover:bg-zinc-300 text-zinc-800 dark:text-zinc-200 font-mono">Mail</a>
-                          ${reqPhoto ? `<span class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-300">Cam</span>` : ""}
-                          ${t.status !== "done" && canApprove() ? `
-                            <button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold transition">Approve</button>
-                          ` : (t.status !== "review" && t.status !== "done" ? `
-                            <button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'review');" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-semibold transition">Review</button>
-                          ` : "")}
+                          <a href="https://wa.me/?text=${shareText}" target="_blank" onclick="event.stopPropagation()" class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200 font-mono">WA</a>
+                          <a href="mailto:?subject=${encodeURIComponent((t.code||'')+': '+(t.title||''))}&body=${shareText}" onclick="event.stopPropagation()" class="px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-800 dark:text-zinc-200 font-mono">Mail</a>
+                          ${t.status !== "done" && canApprove() ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'done');" class="px-2 py-0.5 rounded btn-silver font-semibold">Approve</button>` : (t.status !== "review" && t.status !== "done" ? `<button onclick="event.stopPropagation(); moveTaskStatus('${t.id}', 'review');" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 font-semibold">Review</button>` : "")}
                         </div>
                       </div>
-                    </div>
-                  `;
+                    </div>`;
                 }).join("")}
-              </div>
-            `;
+              </div>`;
           }).join("")}
-        </div>
-      `;
+        </div>`;
     }
 
-    function renderList() {
-      const tasks = filteredTasks();
-      return `
+    function renderList(includeArchived = false) {
+      const tasks = filteredTasks(includeArchived);
+      return `${includeArchived ? `<p class="text-xs text-zinc-500 mb-3">Completed tasks older than 7 days appear here automatically.</p>` : renderFilterBar()}
         <div class="bg-white dark:bg-graphite hairline rounded-xl overflow-hidden">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-black/10 dark:border-white/[0.08] text-zinc-500 text-[11px]">
-              <tr>
-                <th class="py-3 px-4">Code</th>
-                <th class="py-3 px-4">Title</th>
-                <th class="py-3 px-4">Status</th>
-                <th class="py-3 px-4">Priority</th>
-                <th class="py-3 px-4">Assignee</th>
-                <th class="py-3 px-4">Due</th>
-              </tr>
+              <tr><th class="py-3 px-4 w-8"><input type="checkbox" onclick="toggleSelectAll()" class="accent-zinc-200" /></th><th class="py-3 px-4">Code</th><th class="py-3 px-4">Title</th><th class="py-3 px-4">Status</th><th class="py-3 px-4">Priority</th><th class="py-3 px-4">Assignee</th><th class="py-3 px-4">Due</th></tr>
             </thead>
             <tbody class="divide-y divide-black/5 dark:divide-white/[0.05]">
-              ${tasks.map(t => `
-                <tr onclick="state.selectedTaskId='${t.id}'; render();" class="hover:bg-zinc-50 dark:hover:bg-white/[0.03] cursor-pointer">
-                  <td class="py-3 px-4 font-mono text-zinc-500 tabular">${escapeHtml(t.code)}</td>
-                  <td class="py-3 px-4 font-medium">${escapeHtml(t.title)}</td>
-                  <td class="py-3 px-4 uppercase text-[10px] font-mono">${escapeHtml(t.status)}</td>
-                  <td class="py-3 px-4 uppercase text-[10px]">${escapeHtml(t.priority)}</td>
-                  <td class="py-3 px-4 text-zinc-500">${escapeHtml(t.assignee)}</td>
-                  <td class="py-3 px-4 font-mono text-zinc-500 tabular">${escapeHtml(t.dueDate || "—")}</td>
-                </tr>
-              `).join("")}
+              ${tasks.map(t => `<tr onclick="state.selectedTaskId='${t.id}'; render();" class="hover:bg-zinc-50 dark:hover:bg-white/[0.03] cursor-pointer"><td class="py-3 px-4" onclick="toggleSelect('${t.id}', event)"><input type="checkbox" ${state.selectedIds.has(t.id) ? "checked" : ""} class="accent-zinc-200" /></td><td class="py-3 px-4 font-mono text-zinc-500">${escapeHtml(t.code)}</td><td class="py-3 px-4 font-medium">${escapeHtml(t.title)}</td><td class="py-3 px-4 uppercase text-[10px] font-mono">${escapeHtml(t.status)}</td><td class="py-3 px-4 uppercase text-[10px]">${escapeHtml(t.priority)}</td><td class="py-3 px-4 text-zinc-500">${escapeHtml(t.assignee)}</td><td class="py-3 px-4 font-mono text-zinc-500">${escapeHtml(t.dueDate || "—")} ${dueBadge(t.dueDate, t.status)}</td></tr>`).join("")}
             </tbody>
           </table>
           ${tasks.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-10">No tasks found.</p>` : ""}
-        </div>
-      `;
+        </div>`;
     }
 
     function renderChat() {
       const msgs = state.messages.filter(m => m.channel === state.channel);
       const myHandle = (state.user.handle || state.user.name || "").toLowerCase();
+      const locked = state.lockedChannels.includes(state.channel);
       return `
         <div class="h-full flex gap-4">
           <div class="w-48 shrink-0 bg-white dark:bg-graphite hairline rounded-xl p-3 space-y-1">
             <p class="text-[10px] font-mono uppercase text-zinc-500 px-2 mb-2">Channels</p>
-            ${state.channels.map(ch => `
-              <button onclick="state.channel='${ch}'; render();"
-                class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs ${state.channel === ch ? 'bg-zinc-200 dark:bg-white/10 text-zinc-900 dark:text-white font-semibold' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-white/[0.05]'}">
-                <span>#</span> ${ch}
-              </button>
-            `).join("")}
+            ${state.channels.map(ch => `<button onclick="state.channel='${ch}'; render();" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs ${state.channel === ch ? 'bg-zinc-200 dark:bg-white/10 font-semibold' : 'text-zinc-500 hover:bg-white/[0.05]'}"><span># ${ch}</span>${state.lockedChannels.includes(ch) ? `<i data-lucide="lock" class="w-3 h-3 opacity-60"></i>` : ""}</button>`).join("")}
             <p class="text-[10px] font-mono uppercase text-zinc-500 px-2 pt-4 mb-1">Group Pings</p>
             ${state.groups.map(g => `<div class="px-2.5 py-1 text-[11px] font-mono text-zinc-300">@${escapeHtml(g.handle)}</div>`).join("")}
           </div>
-
           <div class="flex-1 flex flex-col bg-white dark:bg-graphite hairline rounded-xl overflow-hidden">
-            <div class="px-4 py-3 border-b border-black/10 dark:border-white/[0.08] text-xs font-semibold flex items-center justify-between">
-              <span># ${escapeHtml(state.channel)}</span>
-              <span class="text-[10px] text-zinc-500">Type @handle or @group to ping</span>
-            </div>
+            <div class="px-4 py-3 border-b border-black/10 dark:border-white/[0.08] text-xs font-semibold flex justify-between"><span># ${escapeHtml(state.channel)} ${locked ? '<span class="ml-2 text-[10px] font-mono text-amber-400">READ-ONLY</span>' : ''}</span><span class="text-[10px] text-zinc-500">@handle or @group</span></div>
             <div class="flex-1 overflow-y-auto p-4 space-y-3">
-              ${msgs.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-12">No messages yet in #${state.channel}.</p>` : ""}
+              ${msgs.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-12">No messages yet.</p>` : ""}
               ${msgs.map(m => {
                 const seen = Array.isArray(m.seenByJson) ? m.seenByJson : [];
                 const alreadySeen = seen.includes(myHandle);
-                return `
-                  <div class="space-y-1">
-                    <div class="flex items-baseline gap-2">
-                      <span class="text-xs font-semibold text-zinc-900 dark:text-zinc-100">${escapeHtml(m.sender)}</span>
-                      <span class="text-[10px] font-mono text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span>
-                    </div>
-                    <p class="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">${escapeHtml(m.text)}</p>
-                    <div class="flex items-center gap-2 pt-0.5">
-                      <button onclick="ackMessage('${m.id}')" title="Seen by: ${escapeHtml(seen.join(', ') || 'none')}"
-                        class="text-[10px] font-mono px-2 py-0.5 rounded hairline ${alreadySeen ? 'bg-zinc-200 dark:bg-white/15 text-zinc-900 dark:text-white' : 'text-zinc-500 hover:text-zinc-200'}">
-                        ${alreadySeen ? "✓ Seen" : "✓ Got it"} (${seen.length})
-                      </button>
-                    </div>
-                  </div>
-                `;
+                return `<div class="space-y-1"><div class="flex items-baseline gap-2"><span class="text-xs font-semibold">${escapeHtml(m.sender)}</span><span class="text-[10px] font-mono text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span></div><p class="text-xs text-zinc-300 whitespace-pre-wrap">${escapeHtml(m.text)}</p><button onclick="ackMessage('${m.id}')" title="Read by: ${escapeHtml(seen.join(', ') || 'none')}" class="text-[10px] font-mono px-2 py-0.5 rounded hairline ${alreadySeen ? 'bg-white/15 text-white' : 'text-zinc-500 hover:text-zinc-200'}">${alreadySeen ? "✓ Seen" : "✓ Got it"} (${seen.length})</button></div>`;
               }).join("")}
             </div>
             <form onsubmit="handleSendMessage(event)" class="p-3 border-t border-black/10 dark:border-white/[0.08] flex gap-2">
-              <input id="chat-input" placeholder="Message #${escapeHtml(state.channel)} (use @name or @devs)..."
-                class="flex-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
+              <input id="chat-input" ${locked && !isOwner() ? "disabled placeholder='Locked (read-only)'" : `placeholder='Message #${escapeHtml(state.channel)}...'`} class="flex-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
               <button type="submit" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Send</button>
             </form>
           </div>
-        </div>
-      `;
+        </div>`;
+    }
+
+    function renderHandover() {
+      const logs = state.messages.filter(m => m.channel === "handover").slice().reverse();
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <form onsubmit="handleHandover(event)" class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-3 h-fit">
+            <h3 class="text-sm font-semibold">Submit Shift Handover</h3>
+            <textarea id="ho-done" required rows="3" placeholder="Completed today..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
+            <textarea id="ho-pending" required rows="2" placeholder="Still in progress..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
+            <input id="ho-blockers" placeholder="Blockers (optional)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
+            <button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Post Handover Log</button>
+          </form>
+          <div class="lg:col-span-2 space-y-3">
+            ${logs.length === 0 ? `<div class="bg-white dark:bg-graphite hairline rounded-xl p-10 text-center text-xs text-zinc-500">No handovers logged yet.</div>` : ""}
+            ${logs.map(m => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-1.5"><div class="flex justify-between text-xs"><span class="font-semibold">${escapeHtml(m.sender)}</span><span class="font-mono text-[10px] text-zinc-500">${m.createdAt ? new Date(m.createdAt).toLocaleString() : ""}</span></div><pre class="text-xs text-zinc-300 font-sans whitespace-pre-wrap">${escapeHtml(m.text)}</pre></div>`).join("")}
+          </div>
+        </div>`;
     }
 
     function renderLibrary() {
       const q = state.search.toLowerCase();
-      const items = state.library.filter(f =>
-        !q ||
-        String(f.title || "").toLowerCase().includes(q) ||
-        String(f.errorCode || "").toLowerCase().includes(q) ||
-        String(f.tag || "").toLowerCase().includes(q)
-      );
+      const items = state.library.filter(f => !q || String(f.title||"").toLowerCase().includes(q) || String(f.errorCode||"").toLowerCase().includes(q) || String(f.tag||"").toLowerCase().includes(q));
       return `
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div class="lg:col-span-2 space-y-3">
             ${items.length === 0 ? `<div class="bg-white dark:bg-graphite hairline rounded-xl p-10 text-center text-xs text-zinc-500">No fixes published yet.</div>` : ""}
-            ${items.map(f => `
-              <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm font-semibold">${escapeHtml(f.title)}</span>
-                  <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-700 dark:text-zinc-300">${escapeHtml(f.tag || "BUG")}</span>
-                </div>
-                ${f.errorCode ? `<p class="text-[11px] font-mono text-zinc-500">Code: ${escapeHtml(f.errorCode)}</p>` : ""}
-                ${f.rootCause ? `<p class="text-xs text-zinc-400"><strong>Root Cause:</strong> ${escapeHtml(f.rootCause)}</p>` : ""}
-                ${f.steps ? `<pre class="text-[11px] font-mono bg-zinc-100 dark:bg-black/40 p-3 rounded-lg whitespace-pre-wrap">${escapeHtml(f.steps)}</pre>` : ""}
-                ${f.photoUrl ? `<img src="${escapeHtml(f.photoUrl)}" class="rounded-lg max-h-48 object-cover border border-white/10" />` : ""}
-              </div>
-            `).join("")}
+            ${items.map(f => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2"><div class="flex justify-between"><span class="text-sm font-semibold">${escapeHtml(f.title)}</span><span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10">${escapeHtml(f.tag || "BUG")}</span></div>${f.errorCode ? `<p class="text-[11px] font-mono text-zinc-500">Code: ${escapeHtml(f.errorCode)}</p>` : ""}${f.rootCause ? `<p class="text-xs text-zinc-400"><strong>Root Cause:</strong> ${escapeHtml(f.rootCause)}</p>` : ""}${f.steps ? `<pre class="text-[11px] font-mono bg-black/40 p-3 rounded-lg whitespace-pre-wrap">${escapeHtml(f.steps)}</pre>` : ""}</div>`).join("")}
           </div>
           <form onsubmit="handleAddLibraryFix(event)" class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-3 h-fit">
             <h3 class="text-xs font-semibold">Publish Fix Guide</h3>
-            <input id="lib-title" required placeholder="Issue title..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-            <div class="grid grid-cols-2 gap-2">
-              <input id="lib-tag" placeholder="Tag (e.g. AUTH)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <input id="lib-code" placeholder="Error code" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-            </div>
-            <input id="lib-cause" placeholder="Root cause" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-            <textarea id="lib-steps" rows="4" placeholder="Step-by-step fix..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
-            <input id="lib-photo" placeholder="Optional photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
+            <input id="lib-title" required placeholder="Issue title..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
+            <div class="grid grid-cols-2 gap-2"><input id="lib-tag" placeholder="Tag" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="lib-code" placeholder="Error code" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /></div>
+            <input id="lib-cause" placeholder="Root cause" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
+            <textarea id="lib-steps" rows="4" placeholder="Steps..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none"></textarea>
+            <input id="lib-photo" placeholder="Optional photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" />
             <button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Save to Library</button>
           </form>
-        </div>
-      `;
+        </div>`;
     }
 
     function renderGroups() {
       return `
         <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <p class="text-xs text-zinc-500">Permanent team groups for <code class="font-mono text-zinc-200">@mentions</code> (groups cannot be deleted).</p>
-            <button onclick="state.showCreateGroup=true; render();" class="px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold">+ New Group</button>
-          </div>
+          <div class="flex items-center justify-between"><p class="text-xs text-zinc-500">Permanent team groups for <code class="font-mono text-zinc-200">@mentions</code>.</p><button onclick="state.showCreateGroup=true; render();" class="px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold">+ New Group</button></div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             ${state.groups.length === 0 ? `<div class="col-span-3 text-xs text-zinc-500 text-center py-10">No groups created yet.</div>` : ""}
-            ${state.groups.map(g => `
-              <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm font-semibold">${escapeHtml(g.name)}</span>
-                  <span class="text-[11px] font-mono text-zinc-300">@${escapeHtml(g.handle)}</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5 pt-1">
-                  ${(g.membersJson || []).map(m => `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-white/[0.06]">@${escapeHtml(m)}</span>`).join("")}
-                </div>
-              </div>
-            `).join("")}
+            ${state.groups.map(g => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2"><div class="flex justify-between"><span class="text-sm font-semibold">${escapeHtml(g.name)}</span><span class="text-[11px] font-mono text-zinc-300">@${escapeHtml(g.handle)}</span></div><div class="flex flex-wrap gap-1.5 pt-1">${(g.membersJson || []).map(m => `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06]">@${escapeHtml(m)}</span>`).join("")}</div></div>`).join("")}
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
     function renderActivity() {
-      return `
-        <div class="max-w-2xl bg-white dark:bg-graphite hairline rounded-xl p-5 divide-y divide-black/5 dark:divide-white/[0.06]">
-          ${state.activity.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-8">No activity yet.</p>` : ""}
-          ${state.activity.map(a => `
-            <div class="py-2.5 flex items-center justify-between gap-4 text-xs">
-              <span><strong class="text-zinc-900 dark:text-white">${escapeHtml(a.actor)}</strong> <span class="text-zinc-500">${escapeHtml(a.text)}</span></span>
-              <span class="text-[10px] font-mono text-zinc-500 whitespace-nowrap">${a.createdAt ? new Date(a.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span>
-            </div>
-          `).join("")}
-        </div>
-      `;
+      return `<div class="max-w-2xl bg-white dark:bg-graphite hairline rounded-xl p-5 divide-y divide-white/[0.06]">${state.activity.length === 0 ? `<p class="text-xs text-zinc-500 text-center py-8">No activity yet.</p>` : ""}${state.activity.slice(0,50).map(a => `<div class="py-2.5 flex justify-between gap-4 text-xs"><span><strong>${escapeHtml(a.actor)}</strong> <span class="text-zinc-500">${escapeHtml(a.text)}</span></span><span class="text-[10px] font-mono text-zinc-500">${a.createdAt ? new Date(a.createdAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : ""}</span></div>`).join("")}</div>`;
     }
 
     function renderReports() {
-      const total = state.tasks.length;
-      const done = state.tasks.filter(t => t.status === "done").length;
-      const review = state.tasks.filter(t => t.status === "review").length;
-      const open = total - done;
+      const total = state.tasks.length, done = state.tasks.filter(t => t.status === "done").length, review = state.tasks.filter(t => t.status === "review").length;
+      const days = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400000);
+        const key = d.toISOString().slice(0, 10);
+        days.push({ label: d.toLocaleDateString([], { weekday: 'narrow' }), date: key, count: state.tasks.filter(t => String(t.createdAt||"").slice(0,10) === key).length });
+      }
+      const maxC = Math.max(1, ...days.map(d => d.count));
       return `
         <div class="space-y-4">
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            ${[
-              ["Total Tasks", total],
-              ["Open", open],
-              ["In Review", review],
-              ["Completed", done],
-            ].map(([k, v]) => `
-              <div class="bg-white dark:bg-graphite hairline rounded-xl p-4">
-                <p class="text-[11px] text-zinc-500">${k}</p>
-                <p class="text-2xl font-semibold font-mono tabular mt-1 text-metallic">${v}</p>
-              </div>
-            `).join("")}
-          </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 flex items-center justify-between">
-            <div>
-              <h3 class="text-sm font-semibold">Export Workspace Report</h3>
-              <p class="text-xs text-zinc-500">Download all tasks, statuses, assignees, and fix proofs as CSV.</p>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${[["Total Tasks",total],["Open",total-done],["In Review",review],["Completed",done]].map(([k,v]) => `<div class="bg-white dark:bg-graphite hairline rounded-xl p-4"><p class="text-[11px] text-zinc-500">${k}</p><p class="text-2xl font-semibold font-mono tabular mt-1 text-metallic">${v}</p></div>`).join("")}</div>
+          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-3">
+            <div class="flex justify-between"><h3 class="text-sm font-semibold">Live Activity Heatmap (14 Days)</h3><span class="text-[10px] font-mono text-zinc-500">Tasks / day</span></div>
+            <div class="grid gap-1.5 items-end h-28 pt-2" style="grid-template-columns:repeat(14,minmax(0,1fr))">
+              ${days.map(d => `<div title="${d.date}: ${d.count} task(s)" class="flex flex-col items-center gap-1 h-full justify-end"><div class="w-full rounded-sm ${d.count===0?'bg-zinc-800':d.count>=maxC*0.7?'bg-zinc-100':d.count>=maxC*0.4?'bg-zinc-400':'bg-zinc-600'}" style="height:${d.count===0?8:Math.max(10,Math.round((d.count/maxC)*100))}%"></div><span class="text-[9px] font-mono text-zinc-500">${d.label}</span></div>`).join("")}
             </div>
-            <button onclick="exportCSV()" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Export CSV</button>
           </div>
-        </div>
-      `;
+          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 flex flex-wrap items-center justify-between gap-3">
+            <div><h3 class="text-sm font-semibold">Exports & Backups</h3><p class="text-xs text-zinc-500">Google Sheet silent backup is active${state.lastBackup ? ` (last: ${state.lastBackup})` : ""}.</p></div>
+            <div class="flex gap-2"><button onclick="exportCSV()" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Export CSV</button><button onclick="exportJSONBackup()" class="px-4 py-2 rounded-lg hairline text-xs font-semibold">JSON Backup</button></div>
+          </div>
+        </div>`;
     }
 
     function renderOwnerHQ() {
       return `
-        <div class="max-w-2xl space-y-4">
+        <div class="max-w-3xl space-y-4">
           <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-3">
-            <h3 class="text-sm font-semibold flex items-center gap-2 text-zinc-100">
-              <i data-lucide="crown" class="w-4 h-4"></i> Owner Command Center
-            </h3>
-            <p class="text-xs text-zinc-500">Hidden root session unlocked. Send a global announcement to all channels.</p>
-            <form onsubmit="handleBroadcast(event)" class="flex gap-2">
-              <input id="owner-broadcast-text" placeholder="Global broadcast message..." class="flex-1 px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <button type="submit" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Broadcast</button>
-            </form>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold flex items-center gap-2"><i data-lucide="crown" class="w-4 h-4"></i> Owner Command Center</h3>
+              <div class="flex gap-2">
+                <button onclick="runSilentBackup(true)" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold hairline hover:bg-white/10">Backup to Sheet Now</button>
+                <button onclick="exitOwnerMode()" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 border border-red-500/25">Turn Off Owner Mode</button>
+              </div>
+            </div>
+            <form onsubmit="handleBroadcast(event)" class="flex gap-2"><input id="owner-broadcast-text" placeholder="Global broadcast to all channels..." class="flex-1 px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="px-4 py-2 rounded-lg btn-silver text-xs font-semibold">Broadcast</button></form>
+            <form onsubmit="savePinnedNotice(event)" class="flex gap-2"><input id="pin-input" value="${escapeHtml(state.pinnedNotice)}" placeholder="Pinned top announcement banner..." class="flex-1 px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="px-4 py-2 rounded-lg hairline text-xs font-semibold">Set Banner</button></form>
           </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-2">
-            <h4 class="text-xs font-semibold">Team Availability (${state.users.length})</h4>
+          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-3">
+            <div class="flex justify-between"><h4 class="text-xs font-semibold">Team, Availability & Role Management (${state.users.length})</h4><button onclick="exportJSONBackup()" class="text-[10px] font-mono px-2.5 py-1 rounded hairline">JSON Backup</button></div>
             <div class="divide-y divide-white/[0.06]">
               ${state.users.map(u => {
-                const sm = STATUS_META[u.status || "online"] || STATUS_META.online;
-                return `
-                  <div class="py-2 flex items-center justify-between text-xs">
-                    <span><strong>${escapeHtml(u.name)}</strong> <span class="font-mono text-zinc-500">@${escapeHtml(u.handle)}</span></span>
-                    <span class="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400">
-                      <span class="w-2 h-2 rounded-full ${sm.dot}"></span> ${sm.label}
-                    </span>
-                  </div>
-                `;
+                const liveStatus = (state.user && (u.id === state.user.id || u.email === state.user.email)) ? (state.user.status || u.status || "online") : (u.status || "online");
+                const sm = STATUS_META[liveStatus] || STATUS_META.online;
+                return `<div class="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"><div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full ${sm.dot}"></span><strong>${escapeHtml(u.name)}</strong><span class="font-mono text-zinc-500">@${escapeHtml(u.handle)}</span><span class="text-[10px] font-mono text-zinc-400">(${sm.label})</span></div><select onchange="changeUserRole('${u.id}', this.value)" class="px-2 py-1 text-[11px] font-mono rounded-lg bg-black/40 hairline">${["member","admin","owner"].map(r => `<option value="${r}" ${u.role===r?'selected':''}>${r.toUpperCase()}</option>`).join("")}</select></div>`;
               }).join("")}
             </div>
           </div>
-        </div>
-      `;
-    }
-
-    function renderApiInspector() {
-      return `
-        <div class="space-y-4">
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 flex items-center justify-between gap-4">
-            <div class="min-w-0">
-              <h3 class="text-sm font-semibold font-mono">window.OfficePulseAPI</h3>
-              <p class="text-[11px] text-zinc-500 font-mono break-all">${escapeHtml(API_URL)}</p>
-            </div>
-            <button onclick="syncAll()" class="px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold shrink-0">Test GET bootstrap</button>
+          <div class="bg-white dark:bg-graphite hairline rounded-xl p-5 space-y-2">
+            <h4 class="text-xs font-semibold">Channel Locks (Read-Only Toggle)</h4>
+            <div class="flex flex-wrap gap-2">${state.channels.map(ch => { const l = state.lockedChannels.includes(ch); return `<button onclick="toggleChannelLock('${ch}')" class="px-3 py-1.5 rounded-lg text-xs font-mono ${l ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'hairline text-zinc-400'}">${l ? "🔒" : "#"} ${ch}</button>`; }).join("")}</div>
           </div>
-          <div class="bg-white dark:bg-graphite hairline rounded-xl p-4 space-y-2">
-            <h4 class="text-xs font-semibold">Recent Requests (${apiLogs.length})</h4>
-            ${apiLogs.length === 0 ? `<p class="text-xs text-zinc-500">No requests logged yet.</p>` : ""}
-            ${apiLogs.map(l => `
-              <div class="text-[11px] font-mono p-2.5 rounded-lg bg-zinc-100 dark:bg-black/40 flex items-center justify-between">
-                <span><strong class="${l.method === 'GET' ? 'text-zinc-200' : 'text-zinc-400'}">${l.method}</strong> ${escapeHtml(l.action)}</span>
-                <span class="text-zinc-500">${l.status} · ${l.time}</span>
-              </div>
-            `).join("")}
-          </div>
-        </div>
-      `;
+        </div>`;
     }
 
     function renderModals() {
       let html = "";
-
       if (state.selectedTaskId) {
         const t = state.tasks.find(x => x.id === state.selectedTaskId);
         if (t) {
-          const reqPhoto = t.photoRequired === true || t.photoRequired === "TRUE";
-          const shareText = encodeURIComponent(`[${t.code}] ${t.title} — Status: ${String(t.status || "").toUpperCase()} (Assignee: ${t.assignee || "Unassigned"})`);
-          html += `
-            <div onclick="state.selectedTaskId=null; render();" class="fixed inset-0 bg-black/50 glass flex justify-end z-40">
-              <div onclick="event.stopPropagation()" class="w-full max-w-md h-full bg-white dark:bg-graphite border-l border-white/10 p-6 overflow-y-auto space-y-5">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-mono text-zinc-500">${escapeHtml(t.code)}</span>
-                  <div class="flex items-center gap-2">
-                    <a href="https://wa.me/?text=${shareText}" target="_blank" class="px-2 py-1 rounded hairline text-[10px] font-mono">WhatsApp</a>
-                    <a href="mailto:?subject=${encodeURIComponent((t.code || '') + ': ' + (t.title || ''))}&body=${shareText}" class="px-2 py-1 rounded hairline text-[10px] font-mono">Email</a>
-                    <button onclick="handleDeleteTask('${t.id}')" class="text-red-400 hover:bg-red-500/10 p-1.5 rounded"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
-                    <button onclick="state.selectedTaskId=null; render();" class="text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button>
-                  </div>
-                </div>
-                <div>
-                  <h2 class="text-base font-semibold">${escapeHtml(t.title)}</h2>
-                  <p class="text-xs text-zinc-500 mt-1">${escapeHtml(t.description || "No description provided.")}</p>
-                </div>
-                <div class="grid grid-cols-4 gap-1.5">
-                  ${[["unread","To Do"],["pending","Active"],["review","Review"],["done","Done"]].map(([st, lbl]) => `
-                    <button onclick="moveTaskStatus('${t.id}', '${st}')"
-                      class="py-1.5 rounded-lg text-[10px] font-semibold hairline ${t.status === st ? 'btn-silver' : 'text-zinc-500'}">
-                      ${lbl}
-                    </button>
-                  `).join("")}
-                </div>
-                ${t.beforePhoto ? `<div><p class="text-[10px] font-mono text-zinc-500 mb-1">BEFORE PHOTO</p><img src="${escapeHtml(t.beforePhoto)}" class="rounded-lg max-h-44 object-cover" /></div>` : ""}
-                <div class="space-y-2 pt-3 border-t border-white/10">
-                  <p class="text-xs font-semibold">${reqPhoto ? "Photo Proof Required to Complete" : "Completion Proof (Optional)"}</p>
-                  <input id="drawer-after-photo" value="${escapeHtml(t.afterPhoto || "")}" placeholder="After photo URL"
-                    class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-                  <textarea id="drawer-proof-note" rows="3" placeholder="How was it fixed?"
-                    class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none">${escapeHtml(t.proofNote || "")}</textarea>
-                  <button onclick="saveTaskProof('${t.id}')" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">
-                    ${canApprove() ? "Save Proof & Approve Done" : "Save Proof & Submit for Review"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          `;
+          const shareText = encodeURIComponent(`[${t.code}] ${t.title} — ${String(t.status||"").toUpperCase()} (${t.assignee || "Unassigned"})`);
+          html += `<div onclick="state.selectedTaskId=null; render();" class="fixed inset-0 bg-black/50 glass flex justify-end z-40"><div onclick="event.stopPropagation()" class="w-full max-w-md h-full bg-white dark:bg-graphite border-l border-white/10 p-6 overflow-y-auto space-y-5"><div class="flex justify-between"><span class="text-xs font-mono text-zinc-500">${escapeHtml(t.code)}</span><div class="flex gap-2"><a href="https://wa.me/?text=${shareText}" target="_blank" class="px-2 py-1 rounded hairline text-[10px] font-mono">WA</a><a href="mailto:?subject=${encodeURIComponent((t.code||'')+': '+(t.title||''))}&body=${shareText}" class="px-2 py-1 rounded hairline text-[10px] font-mono">Mail</a><button onclick="handleDeleteTask('${t.id}')" class="text-red-400 p-1.5"><i data-lucide="trash-2" class="w-4 h-4"></i></button><button onclick="state.selectedTaskId=null; render();" class="text-zinc-400"><i data-lucide="x" class="w-4 h-4"></i></button></div></div><div><h2 class="text-base font-semibold">${escapeHtml(t.title)}</h2><p class="text-xs text-zinc-500 mt-1 whitespace-pre-wrap">${escapeHtml(t.description || "No description.")}</p></div><div class="grid grid-cols-4 gap-1.5">${[["unread","To Do"],["pending","Active"],["review","Review"],["done","Done"]].map(([st,lbl]) => `<button onclick="moveTaskStatus('${t.id}','${st}')" class="py-1.5 rounded-lg text-[10px] font-semibold hairline ${t.status===st?'btn-silver':'text-zinc-500'}">${lbl}</button>`).join("")}</div><div class="space-y-2 pt-3 border-t border-white/10"><p class="text-xs font-semibold">${t.photoRequired ? "Photo Proof Required" : "Completion Proof"}</p><input id="drawer-after-photo" value="${escapeHtml(t.afterPhoto||"")}" placeholder="After photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><textarea id="drawer-proof-note" rows="3" placeholder="How was it fixed?" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none">${escapeHtml(t.proofNote||"")}</textarea><button onclick="saveTaskProof('${t.id}')" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">${canApprove() ? "Save Proof & Approve Done" : "Save Proof & Submit for Review"}</button></div></div></div>`;
         }
       }
-
       if (state.showCreateTask) {
-        html += `
-          <div onclick="state.showCreateTask=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40">
-            <form onsubmit="handleCreateTask(event)" onclick="event.stopPropagation()" class="w-full max-w-md bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3">
-              <div class="flex justify-between items-center"><h3 class="text-sm font-semibold">New Task / Bug</h3><button type="button" onclick="state.showCreateTask=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
-              <input id="t-title" required placeholder="Task title..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <textarea id="t-desc" rows="2" placeholder="Details or steps to reproduce..." class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none"></textarea>
-              <input id="t-assignee" placeholder="Assignee name (defaults to you)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <div class="grid grid-cols-3 gap-2">
-                <select id="t-priority" class="px-2 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="low">Low</option></select>
-                <select id="t-tag" class="px-2 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline"><option>BUG</option><option>UI</option><option>API</option><option>OPS</option></select>
-                <input id="t-due" type="date" class="px-2 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline" />
-              </div>
-              <input id="t-before" placeholder="Optional Before Photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <label class="flex items-center gap-2 text-xs text-zinc-400">
-                <input id="t-photoreq" type="checkbox" class="accent-zinc-300" /> Require After Photo proof to close
-              </label>
-              <button type="submit" class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">Create Task</button>
-            </form>
-          </div>
-        `;
+        html += `<div onclick="state.showCreateTask=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40"><form onsubmit="handleCreateTask(event)" onclick="event.stopPropagation()" class="w-full max-w-md bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">New Task / Bug</h3><button type="button" onclick="state.showCreateTask=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="flex gap-1.5 text-[10px]"><button type="button" onclick="applyTemplate('bug')" class="px-2 py-1 rounded hairline">Bug Template</button><button type="button" onclick="applyTemplate('client')" class="px-2 py-1 rounded hairline">Client Template</button><button type="button" onclick="applyTemplate('routine')" class="px-2 py-1 rounded hairline">Daily Check</button></div><input id="t-title" required placeholder="Task title..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><textarea id="t-desc" rows="3" placeholder="Details..." class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none"></textarea><input id="t-assignee" placeholder="Assignee name" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><div class="grid grid-cols-3 gap-2"><select id="t-priority" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline"><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="low">Low</option></select><select id="t-tag" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline"><option>BUG</option><option>UI</option><option>API</option><option>OPS</option></select><input id="t-due" type="date" class="px-2 py-2 text-xs rounded-lg bg-black/40 hairline" /></div><input id="t-before" placeholder="Optional Before Photo URL" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><label class="flex items-center gap-2 text-xs text-zinc-400"><input id="t-photoreq" type="checkbox" class="accent-zinc-300" /> Require After Photo proof</label><button type="submit" class="w-full py-2.5 rounded-lg btn-silver text-xs font-semibold">Create Task</button></form></div>`;
       }
-
       if (state.showCreateGroup) {
-        html += `
-          <div onclick="state.showCreateGroup=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40">
-            <form onsubmit="handleCreateGroup(event)" onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3">
-              <div class="flex justify-between items-center"><h3 class="text-sm font-semibold">Create Permanent Group</h3><button type="button" onclick="state.showCreateGroup=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
-              <input id="g-name" required placeholder="Display Name (e.g. Developers)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <input id="g-handle" required placeholder="Ping handle (e.g. devs)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <input id="g-members" placeholder="Handles comma-separated (alex, maya)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none" />
-              <button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Create Group</button>
-            </form>
-          </div>
-        `;
+        html += `<div onclick="state.showCreateGroup=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40"><form onsubmit="handleCreateGroup(event)" onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">Create Group</h3><button type="button" onclick="state.showCreateGroup=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><input id="g-name" required placeholder="Display Name" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="g-handle" required placeholder="Handle (e.g. devs)" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><input id="g-members" placeholder="Handles comma-separated" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none" /><button type="submit" class="w-full py-2 rounded-lg btn-silver text-xs font-semibold">Create Group</button></form></div>`;
       }
-
       if (state.showProfile) {
         const p = state.showProfile;
-        const myGroups = state.groups.filter(g => (g.membersJson || []).includes(p.handle));
-        html += `
-          <div onclick="state.showProfile=null; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40">
-            <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-4">
-              <div class="flex items-center justify-between">
-                <div>
-                  <h3 class="text-sm font-semibold">${escapeHtml(p.name)}</h3>
-                  <p class="text-[11px] font-mono text-zinc-400">@${escapeHtml(p.handle || "user")} · ${escapeHtml(p.role || "member")}</p>
-                </div>
-                <button onclick="state.showProfile=null; render();"><i data-lucide="x" class="w-4 h-4"></i></button>
-              </div>
-              ${p.id === state.user.id ? `
-                <div>
-                  <p class="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">Availability Status</p>
-                  <select onchange="changeMyStatus(this.value)" class="w-full px-3 py-2 text-xs rounded-lg bg-zinc-50 dark:bg-black/40 hairline outline-none">
-                    ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${(state.user.status || 'online') === k ? 'selected' : ''}>${v.label}</option>`).join("")}
-                  </select>
-                </div>
-              ` : ""}
-              <div>
-                <p class="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">Groups</p>
-                <div class="flex flex-wrap gap-1.5">
-                  ${myGroups.length ? myGroups.map(g => `<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-200 dark:bg-white/10 text-zinc-200">@${escapeHtml(g.handle)}</span>`).join("") : `<span class="text-xs text-zinc-500">No groups assigned</span>`}
-                </div>
-              </div>
-            </div>
-          </div>
-        `;
+        html += `<div onclick="state.showProfile=null; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-40"><div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-4"><div class="flex justify-between"><div><h3 class="text-sm font-semibold">${escapeHtml(p.name)}</h3><p class="text-[11px] font-mono text-zinc-400">@${escapeHtml(p.handle||"user")} · ${escapeHtml(p.role||"member")}</p></div><button onclick="state.showProfile=null; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><div><p class="text-[10px] font-mono uppercase text-zinc-500 mb-1.5">Availability Status</p><select onchange="changeMyStatus(this.value)" class="w-full px-3 py-2 text-xs rounded-lg bg-black/40 hairline outline-none">${Object.entries(STATUS_META).map(([k,v]) => `<option value="${k}" ${(state.user.status||'online')===k?'selected':''}>${v.label}</option>`).join("")}</select></div></div></div>`;
       }
-
       if (state.showShortcuts) {
-        html += `
-          <div onclick="state.showShortcuts=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-50">
-            <div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3">
-              <div class="flex justify-between items-center">
-                <h3 class="text-sm font-semibold">Keyboard Shortcuts</h3>
-                <button onclick="state.showShortcuts=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button>
-              </div>
-              <div class="space-y-2 text-xs">
-                ${[
-                  ["Ctrl + K", "Command palette"],
-                  ["C", "Create new task"],
-                  ["?", "Toggle this cheat sheet"],
-                  ["Esc", "Close any modal / drawer"],
-                ].map(([k, d]) => `
-                  <div class="flex items-center justify-between py-1 border-b border-white/[0.06]">
-                    <span class="text-zinc-400">${d}</span>
-                    <kbd class="px-2 py-0.5 rounded hairline font-mono text-[10px]">${k}</kbd>
-                  </div>
-                `).join("")}
-              </div>
-            </div>
-          </div>
-        `;
+        html += `<div onclick="state.showShortcuts=false; render();" class="fixed inset-0 bg-black/50 glass flex items-center justify-center p-4 z-50"><div onclick="event.stopPropagation()" class="w-full max-w-sm bg-white dark:bg-graphite hairline rounded-2xl p-6 space-y-3"><div class="flex justify-between"><h3 class="text-sm font-semibold">Keyboard Shortcuts</h3><button onclick="state.showShortcuts=false; render();"><i data-lucide="x" class="w-4 h-4"></i></button></div><div class="space-y-2 text-xs">${[["Ctrl + K","Global search"],["C","New task"],["F","Focus Mode"],["?","Shortcuts sheet"],["Esc","Close modal"]].map(([k,d]) => `<div class="flex justify-between py-1 border-b border-white/[0.06]"><span class="text-zinc-400">${d}</span><kbd class="px-2 py-0.5 rounded hairline font-mono text-[10px]">${k}</kbd></div>`).join("")}</div></div></div>`;
       }
-
       if (state.showCmd) {
-        html += `
-          <div onclick="state.showCmd=false; render();" class="fixed inset-0 bg-black/50 glass flex items-start justify-center pt-24 p-4 z-50">
-            <div onclick="event.stopPropagation()" class="w-full max-w-md bg-white dark:bg-graphite hairline rounded-xl overflow-hidden shadow-2xl">
-              <div class="p-3 border-b border-white/10 text-xs text-zinc-500">Quick Actions (Esc to close)</div>
-              <div class="p-2 space-y-1 text-xs">
-                <button onclick="state.showCmd=false; state.showCreateTask=true; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">+ Create New Task</button>
-                <button onclick="state.showCmd=false; state.view='board'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">Go to Board</button>
-                <button onclick="state.showCmd=false; state.view='chat'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">Go to Team Chat</button>
-                <button onclick="state.showCmd=false; state.view='library'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">Go to Bug Fix Library</button>
-                <button onclick="state.showCmd=false; toggleTheme();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">Toggle Day / Night Mode</button>
-                <button onclick="state.showCmd=false; exportCSV();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-100 dark:hover:bg-white/[0.06]">Export CSV Report</button>
-              </div>
-            </div>
-          </div>
-        `;
+        const q = state.cmdQuery.toLowerCase();
+        const hits = q ? state.tasks.filter(t => String(t.title||"").toLowerCase().includes(q) || String(t.code||"").toLowerCase().includes(q)).slice(0,5) : [];
+        html += `<div onclick="state.showCmd=false; render();" class="fixed inset-0 bg-black/50 glass flex items-start justify-center pt-20 p-4 z-50"><div onclick="event.stopPropagation()" class="w-full max-w-md bg-white dark:bg-graphite hairline rounded-xl overflow-hidden shadow-2xl"><input id="cmd-input" value="${escapeHtml(state.cmdQuery)}" oninput="state.cmdQuery=this.value; render(); setTimeout(()=>{const el=document.getElementById('cmd-input');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}},0);" placeholder="Search tasks or run command..." class="w-full px-4 py-3 text-xs bg-transparent border-b border-white/10 outline-none" /><div class="p-2 space-y-1 text-xs max-h-72 overflow-y-auto">${hits.map(t => `<button onclick="state.showCmd=false; state.selectedTaskId='${t.id}'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06] flex justify-between"><span>${escapeHtml(t.title)}</span><span class="font-mono text-[10px] text-zinc-500">${escapeHtml(t.code)}</span></button>`).join("")}<button onclick="state.showCmd=false; state.showCreateTask=true; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">+ Create New Task</button><button onclick="state.showCmd=false; state.focusMode=!state.focusMode; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Toggle Focus Mode</button><button onclick="state.showCmd=false; state.view='reports'; render();" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Live Activity Heatmap</button><button onclick="state.showCmd=false; runSilentBackup(true);" class="w-full text-left px-3 py-2 rounded-lg hover:bg-white/[0.06]">Backup to Google Sheet Now</button></div></div></div>`;
       }
-
       if (state.toast) {
-        html += `
-          <div class="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg text-xs font-medium shadow-xl ${state.toast.isErr ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-950 border border-white/20'}">
-            ${escapeHtml(state.toast.msg)}
-          </div>
-        `;
+        html += `<div class="fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg text-xs font-medium shadow-xl ${state.toast.isErr ? 'bg-red-600 text-white' : 'bg-zinc-100 text-zinc-950 border border-white/20'}">${escapeHtml(state.toast.msg)}</div>`;
       }
-
       return html;
     }
 
     function render() {
       const root = document.getElementById("root");
-      if (!state.user) {
-        root.innerHTML = renderAuth() + renderModals();
-        lucide.createIcons();
-        return;
-      }
+      if (state.unverifiedEmail) { root.innerHTML = renderVerifyScreen() + renderModals(); lucide.createIcons(); return; }
+      if (!state.user) { root.innerHTML = renderAuth() + renderModals(); lucide.createIcons(); return; }
 
       const views = {
-        board: renderBoard,
-        list: renderList,
-        chat: renderChat,
-        library: renderLibrary,
-        groups: renderGroups,
-        activity: renderActivity,
-        reports: renderReports,
-        owner: renderOwnerHQ,
-        api: renderApiInspector,
+        board: renderBoard, list: () => renderList(false), archive: () => renderList(true),
+        chat: renderChat, handover: renderHandover, library: renderLibrary,
+        groups: renderGroups, activity: renderActivity, reports: renderReports, owner: renderOwnerHQ,
       };
       const titleMap = {
-        board: "Board", list: "List View", chat: "Team Chat", library: "Bug Fix Library",
-        groups: "Groups", activity: "Activity Feed", reports: "Reports",
-        owner: "Owner HQ", api: "REST API Inspector"
+        board: "Board", list: "List View", archive: "Archive", chat: "Team Chat",
+        handover: "Handover Log", library: "Fix Library", groups: "Groups",
+        activity: "Activity Feed", reports: "Reports & Heatmap", owner: "Owner HQ"
       };
 
       root.innerHTML = `
         <div class="flex h-full w-full overflow-hidden">
           ${renderSidebar()}
           <main class="flex-1 flex flex-col overflow-hidden">
+            ${state.pinnedNotice ? `<div class="px-5 py-1.5 bg-zinc-200 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-[11px] font-medium flex justify-between border-b border-white/10"><span>📌 ${escapeHtml(state.pinnedNotice)}</span><button onclick="state.pinnedNotice=''; render();">✕</button></div>` : ""}
             <header class="h-14 px-5 border-b border-black/10 dark:border-white/[0.08] bg-white dark:bg-graphite flex items-center justify-between gap-3 shrink-0">
-              <div class="flex items-center gap-3">
-                <h1 class="text-sm font-semibold tracking-tight text-metallic">${titleMap[state.view] || "OfficePulse"}</h1>
-                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${state.syncStatus === 'Live' ? 'bg-zinc-200 dark:bg-white/10 text-zinc-900 dark:text-zinc-200' : 'bg-zinc-500/15 text-zinc-400'}">${escapeHtml(state.syncStatus)}</span>
-              </div>
+              <div class="flex items-center gap-3"><h1 class="text-sm font-semibold tracking-tight text-metallic">${titleMap[state.view] || "PulseOps"}</h1><span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-white/10 text-zinc-900 dark:text-zinc-200">${escapeHtml(state.syncStatus)}</span></div>
               <div class="flex items-center gap-2">
-                ${["board", "list", "library"].includes(state.view) ? `
-                  <input value="${escapeHtml(state.search)}" oninput="state.search=this.value; render();"
-                    placeholder="Search..." class="hidden sm:block w-44 px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none focus:border-zinc-400" />
-                ` : ""}
-                <select onchange="changeMyStatus(this.value)" title="Your availability"
-                  class="hidden sm:block px-2 py-1.5 text-[10px] font-mono rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none">
-                  ${Object.entries(STATUS_META).map(([k, v]) => `<option value="${k}" ${(state.user.status || 'online') === k ? 'selected' : ''}>${v.label}</option>`).join("")}
-                </select>
-                <button onclick="state.showCmd=true; render();" class="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-mono rounded-lg hairline text-zinc-500">Ctrl+K</button>
-                <button onclick="syncAll()" title="Refresh from Google Sheets" class="p-1.5 rounded-lg hairline text-zinc-400 hover:text-zinc-100">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                </button>
+                ${["board","list","archive","library"].includes(state.view) ? `<input value="${escapeHtml(state.search)}" oninput="state.search=this.value; render();" placeholder="Search..." class="hidden sm:block w-44 px-3 py-1.5 text-xs rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none" />` : ""}
+                <select onchange="changeMyStatus(this.value)" class="hidden sm:block px-2 py-1.5 text-[10px] font-mono rounded-lg bg-zinc-100 dark:bg-black/40 hairline outline-none">${Object.entries(STATUS_META).map(([k,v]) => `<option value="${k}" ${(state.user.status||'online')===k?'selected':''}>${v.label}</option>`).join("")}</select>
+                <button onclick="state.showCmd=true; state.cmdQuery=''; render(); setTimeout(()=>document.getElementById('cmd-input')?.focus(),20);" class="hidden sm:flex items-center px-2.5 py-1.5 text-[10px] font-mono rounded-lg hairline text-zinc-500">Ctrl+K</button>
                 <button onclick="state.showCreateTask=true; render();" class="px-3 py-1.5 rounded-lg btn-silver text-xs font-semibold">+ New</button>
               </div>
             </header>
-            <section class="flex-1 overflow-y-auto p-5">
-              ${(views[state.view] || renderBoard)()}
-            </section>
+            <section class="flex-1 overflow-y-auto p-5 pb-20">${(views[state.view] || renderBoard)()}</section>
           </main>
         </div>
-        ${renderModals()}
-      `;
+        ${renderBulkBar()}
+        ${renderModals()}`;
       lucide.createIcons();
     }
 
-    // Boot
-    if (state.user) syncAll();
-    else render();
+    render();
   </script>
 </body>
 </html>
